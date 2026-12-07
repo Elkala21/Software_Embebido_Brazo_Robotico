@@ -1,13 +1,32 @@
 #include "bsp.h"
 #include "servo.h"
+#include "receiver.h"
 #include "esp_err.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
+#include <stdio.h>
+#include <stddef.h>
+#include <stdint.h>
 
 /* 1500 us: nominal center of a hobby servo */
-#define SERVO_START_PULSE_US    1500
+#define SERVO_START_PULSE_US        1500
 /* Staggered start: each MG995 draws a current peak (~1-2 A) when it starts moving */
-#define SERVO_START_STAGGER_MS  100
+#define SERVO_START_STAGGER_MS      100
+
+/* 64: the largest CRSF frame, so one read can hold a whole frame */
+#define RECEIVER_BUFFER_SIZE        64
+/* 100 ms: several CRSF frame periods; no data for this long means no link */
+#define RECEIVER_READ_TIMEOUT_MS    100
+#define RECEIVER_REPORT_PERIOD_MS   1000
+
+static void print_receiver_report(size_t bytes_per_second, const uint8_t *sample, size_t sample_len)
+{
+    printf("%4u bytes/s |", (unsigned)bytes_per_second);
+    for (size_t i = 0; i < sample_len; i++) {
+        printf(" %02X", sample[i]);
+    }
+    printf("\n");
+}
 
 void app_main(void)
 {
@@ -16,5 +35,35 @@ void app_main(void)
     for (servo_id_t servo_i = 0; servo_i < SERVO_COUNT; servo_i++) {
         ESP_ERROR_CHECK(servo_set_pulse_us(servo_i, SERVO_START_PULSE_US));
         vTaskDelay(pdMS_TO_TICKS(SERVO_START_STAGGER_MS));
+    }
+
+    uint8_t buffer[RECEIVER_BUFFER_SIZE];
+    size_t bytes_since_report = 0;
+    TickType_t last_report = xTaskGetTickCount();
+
+    while (1) {
+        size_t received;
+        esp_err_t err = receiver_read(buffer, sizeof(buffer), &received, RECEIVER_READ_TIMEOUT_MS);
+
+        if (err == ESP_ERR_TIMEOUT) {
+            printf("No data from receiver\n");
+            continue;
+        }
+
+        if (err != ESP_OK) {
+            printf("Error: receiver read failed (%s)\n", esp_err_to_name(err));
+            continue;
+        }
+
+        bytes_since_report += received;
+
+        TickType_t now = xTaskGetTickCount();
+        if ((now - last_report) < pdMS_TO_TICKS(RECEIVER_REPORT_PERIOD_MS)) {
+            continue;
+        }
+
+        print_receiver_report(bytes_since_report, buffer, received);
+        bytes_since_report = 0;
+        last_report = now;
     }
 }

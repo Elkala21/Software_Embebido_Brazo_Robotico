@@ -3,6 +3,7 @@
 
 #include "driver/gpio.h"
 #include "driver/ledc.h"
+#include "driver/uart.h"
 
 /*
  * Servo signals grouped on one DevKit header: output-capable pins with no
@@ -35,5 +36,16 @@
  */
 #define BSP_SERVO_LEDC_RESOLUTION               LEDC_TIMER_14_BIT
 #define BSP_SERVO_LEDC_TICKS_PER_PERIOD         (1U << BSP_SERVO_LEDC_RESOLUTION)
+
+/*
+ * UART2: UART0 is taken by the USB console and UART1 defaults to the flash
+ * pins. GPIO16 is the UART2 RX pin in the ESP32 pin map.
+ */
+#define BSP_RECEIVER_UART_NUM                   UART_NUM_2
+#define BSP_RECEIVER_RX_GPIO                    GPIO_NUM_16
+/* 420000: CRSF baud rate, the ExpressLRS receiver default */
+#define BSP_RECEIVER_BAUD_RATE                  420000
+/* 256: the driver requires an RX buffer larger than the 128-byte hardware FIFO */
+#define BSP_RECEIVER_RX_BUFFER_SIZE             256
 
 #endif /* BSP_CONFIG_H */
