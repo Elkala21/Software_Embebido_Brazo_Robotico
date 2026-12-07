@@ -9,13 +9,17 @@
 #define CRSF_FRAME_MAX_SIZE     64
 #define CRSF_CHANNEL_COUNT      16
 
+/* Channel values at -100 %, center and +100 % of the stick or switch travel */
+#define CRSF_CHANNEL_MIN        172
+#define CRSF_CHANNEL_MID        992
+#define CRSF_CHANNEL_MAX        1811
+
 typedef enum {
     CRSF_OK,
     CRSF_ERR_INVALID_ARG,
     CRSF_ERR_BAD_CRC,
 } crsf_err_t;
 
-/* Raw 11-bit values: 172 = -100 %, 992 = center, 1811 = +100 % */
 typedef struct {
     uint16_t values[CRSF_CHANNEL_COUNT];
 } crsf_channels_t;

@@ -2,6 +2,7 @@
 #include "servo.h"
 #include "receiver.h"
 #include "crsf.h"
+#include "rc_input.h"
 #include "esp_err.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
@@ -26,13 +27,29 @@ typedef struct {
     size_t bad_frames;
 } link_stats_t;
 
+static const char switch_pos_letters[] = {
+    [RC_SWITCH_POS_LOW]  = 'L',
+    [RC_SWITCH_POS_MID]  = 'M',
+    [RC_SWITCH_POS_HIGH] = 'H',
+};
+
 static void print_link_report(const link_stats_t *stats, const crsf_channels_t *channels)
 {
-    printf("frames/s %3u ok %3u bad |", (unsigned)stats->good_frames, (unsigned)stats->bad_frames);
-    for (size_t ch = 0; ch < CRSF_CHANNEL_COUNT; ch++) {
-        printf(" %4u", channels->values[ch]);
+    printf("frames/s %3u ok %3u bad | ", (unsigned)stats->good_frames, (unsigned)stats->bad_frames);
+
+    rc_input_t input;
+    if ((stats->good_frames == 0) || (rc_input_decode(channels, &input) != ESP_OK)) {
+        printf("no valid frames\n");
+        return;
     }
-    printf("\n");
+
+    printf("L(%+.2f, %+.2f) R(%+.2f, %+.2f) | SA %c SB %c SC %c SD %c\n",
+           input.axes[RC_AXIS_LEFT_X],  input.axes[RC_AXIS_LEFT_Y],
+           input.axes[RC_AXIS_RIGHT_X], input.axes[RC_AXIS_RIGHT_Y],
+           switch_pos_letters[input.switches[RC_SWITCH_SA]],
+           switch_pos_letters[input.switches[RC_SWITCH_SB]],
+           switch_pos_letters[input.switches[RC_SWITCH_SC]],
+           switch_pos_letters[input.switches[RC_SWITCH_SD]]);
 }
 
 void app_main(void)

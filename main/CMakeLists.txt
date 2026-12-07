@@ -1,4 +1,5 @@
 idf_component_register(SRCS "main.c"
+                            "rc_input.c"
                        INCLUDE_DIRS "."
                        PRIV_REQUIRES bsp
                                      crsf)

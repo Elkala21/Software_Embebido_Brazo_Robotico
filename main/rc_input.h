@@ -1,0 +1,37 @@
+#ifndef RC_INPUT_H
+#define RC_INPUT_H
+
+#include "crsf.h"
+#include "esp_err.h"
+
+typedef enum {
+    RC_AXIS_LEFT_X,
+    RC_AXIS_LEFT_Y,
+    RC_AXIS_RIGHT_X,
+    RC_AXIS_RIGHT_Y,
+    RC_AXIS_COUNT,
+} rc_axis_t;
+
+typedef enum {
+    RC_SWITCH_SA,
+    RC_SWITCH_SB,
+    RC_SWITCH_SC,
+    RC_SWITCH_SD,
+    RC_SWITCH_COUNT,
+} rc_switch_t;
+
+typedef enum {
+    RC_SWITCH_POS_LOW,
+    RC_SWITCH_POS_MID,
+    RC_SWITCH_POS_HIGH,
+} rc_switch_pos_t;
+
+typedef struct {
+    float           axes[RC_AXIS_COUNT];     /* -1.0 to 1.0, exactly 0 inside the dead zone */
+    rc_switch_pos_t switches[RC_SWITCH_COUNT];
+} rc_input_t;
+
+/* Two-position switches only report RC_SWITCH_POS_LOW or RC_SWITCH_POS_HIGH */
+esp_err_t rc_input_decode(const crsf_channels_t *channels, rc_input_t *input);
+
+#endif /* RC_INPUT_H */
