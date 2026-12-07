@@ -1,0 +1,18 @@
+#ifndef CONTROL_TASK_H
+#define CONTROL_TASK_H
+
+#include "esp_err.h"
+#include "freertos/FreeRTOS.h"
+#include "freertos/queue.h"
+#include "freertos/event_groups.h"
+
+/*
+ * Starts the periodic task that moves, for each stick, the joint selected by
+ * its switch. The task first moves every servo to its start position, one at
+ * a time. input_queue is the radio task's queue: it is only peeked, never
+ * emptied. No joint moves while APP_EVENT_LINK_OK is clear in events.
+ * Returns ESP_ERR_INVALID_STATE if already started.
+ */
+esp_err_t control_task_start(QueueHandle_t input_queue, EventGroupHandle_t events);
+
+#endif /* CONTROL_TASK_H */
