@@ -1,10 +1,12 @@
 #include "bsp.h"
 #include "servo.h"
 #include "receiver.h"
+#include "crsf.h"
 #include "esp_err.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include <stdio.h>
+#include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
 
@@ -19,11 +21,16 @@
 #define RECEIVER_READ_TIMEOUT_MS    100
 #define RECEIVER_REPORT_PERIOD_MS   1000
 
-static void print_receiver_report(size_t bytes_per_second, const uint8_t *sample, size_t sample_len)
+typedef struct {
+    size_t good_frames;
+    size_t bad_frames;
+} link_stats_t;
+
+static void print_link_report(const link_stats_t *stats, const crsf_channels_t *channels)
 {
-    printf("%4u bytes/s |", (unsigned)bytes_per_second);
-    for (size_t i = 0; i < sample_len; i++) {
-        printf(" %02X", sample[i]);
+    printf("frames/s %3u ok %3u bad |", (unsigned)stats->good_frames, (unsigned)stats->bad_frames);
+    for (size_t ch = 0; ch < CRSF_CHANNEL_COUNT; ch++) {
+        printf(" %4u", channels->values[ch]);
     }
     printf("\n");
 }
@@ -37,8 +44,12 @@ void app_main(void)
         vTaskDelay(pdMS_TO_TICKS(SERVO_START_STAGGER_MS));
     }
 
+    crsf_parser_t parser;
+    (void)crsf_parser_init(&parser);
+
     uint8_t buffer[RECEIVER_BUFFER_SIZE];
-    size_t bytes_since_report = 0;
+    crsf_channels_t channels = {0};
+    link_stats_t stats = {0};
     TickType_t last_report = xTaskGetTickCount();
 
     while (1) {
@@ -55,15 +66,21 @@ void app_main(void)
             continue;
         }
 
-        bytes_since_report += received;
+        for (size_t i = 0; i < received; i++) {
+            bool ready;
+            crsf_err_t result = crsf_parser_feed(&parser, buffer[i], &channels, &ready);
+
+            stats.bad_frames  += (result == CRSF_ERR_BAD_CRC);
+            stats.good_frames += (ready == true);
+        }
 
         TickType_t now = xTaskGetTickCount();
         if ((now - last_report) < pdMS_TO_TICKS(RECEIVER_REPORT_PERIOD_MS)) {
             continue;
         }
 
-        print_receiver_report(bytes_since_report, buffer, received);
-        bytes_since_report = 0;
+        print_link_report(&stats, &channels);
+        stats = (link_stats_t){0};
         last_report = now;
     }
 }
