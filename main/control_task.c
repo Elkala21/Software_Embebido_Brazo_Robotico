@@ -35,7 +35,17 @@
  * Placeholder until each joint is characterized: on a 0-180 deg = 500-2500 us
  * scale, 45-135 deg is 1000-2000 us, the MG995 nominal range.
  */
-#define JOINT_PLACEHOLDER_LIMITS    { .min_deg = 45.0f, .max_deg = 135.0f,          \
+#define JOINT_BASE_LIMITS           { .min_deg = 45.0f, .max_deg = 135.0f,          \
+                                      .pulse_at_min_us = 1000, .pulse_at_max_us = 2000 }
+#define JOINT_WRIST_ROLL_LIMITS     { .min_deg = 45.0f, .max_deg = 135.0f,          \
+                                      .pulse_at_min_us = 1000, .pulse_at_max_us = 2000 }
+#define JOINT_GRIPPER_LIMITS        { .min_deg = 45.0f, .max_deg = 135.0f,          \
+                                      .pulse_at_min_us = 1000, .pulse_at_max_us = 2000 }
+#define JOINT_SHOULDER_LIMITS       { .min_deg = 45.0f, .max_deg = 135.0f,          \
+                                      .pulse_at_min_us = 1000, .pulse_at_max_us = 2000 }
+#define JOINT_ELBOW_LIMITS          { .min_deg = 45.0f, .max_deg = 135.0f,          \
+                                      .pulse_at_min_us = 1000, .pulse_at_max_us = 2000 }
+#define JOINT_WRIST_PITCH_LIMITS    { .min_deg = 45.0f, .max_deg = 135.0f,          \
                                       .pulse_at_min_us = 1000, .pulse_at_max_us = 2000 }
 
 /* Kconfig leaves a disabled bool option undefined */
@@ -51,6 +61,7 @@ typedef struct {
     rc_switch_pos_t selector_pos;
     rc_axis_t       axis;
     float           speed_deg_s;
+    float           start_deg;
     joint_config_t  joint;
 } joint_control_t;
 
@@ -66,12 +77,12 @@ typedef struct {
  * gripper, the only joint that is safe to keep moving until its limit.
  */
 static const joint_control_t controls[SERVO_COUNT] = {
-    [SERVO_BASE]        = { RC_SWITCH_SB, RC_SWITCH_POS_LOW,  RC_AXIS_LEFT_X,  JOINT_SPEED_DEG_S, JOINT_PLACEHOLDER_LIMITS },
-    [SERVO_WRIST_ROLL]  = { RC_SWITCH_SB, RC_SWITCH_POS_MID,  RC_AXIS_LEFT_X,  JOINT_SPEED_DEG_S, JOINT_PLACEHOLDER_LIMITS },
-    [SERVO_GRIPPER]     = { RC_SWITCH_SB, RC_SWITCH_POS_HIGH, RC_AXIS_LEFT_Y,  JOINT_SPEED_DEG_S, JOINT_PLACEHOLDER_LIMITS },
-    [SERVO_SHOULDER]    = { RC_SWITCH_SC, RC_SWITCH_POS_LOW,  RC_AXIS_RIGHT_Y, JOINT_SPEED_DEG_S, JOINT_PLACEHOLDER_LIMITS },
-    [SERVO_ELBOW]       = { RC_SWITCH_SC, RC_SWITCH_POS_MID,  RC_AXIS_RIGHT_Y, JOINT_SPEED_DEG_S, JOINT_PLACEHOLDER_LIMITS },
-    [SERVO_WRIST_PITCH] = { RC_SWITCH_SC, RC_SWITCH_POS_HIGH, RC_AXIS_RIGHT_Y, JOINT_SPEED_DEG_S, JOINT_PLACEHOLDER_LIMITS },
+    [SERVO_BASE]        = { RC_SWITCH_SB, RC_SWITCH_POS_LOW,  RC_AXIS_LEFT_X,  JOINT_SPEED_DEG_S, 90.0f, JOINT_BASE_LIMITS },
+    [SERVO_WRIST_ROLL]  = { RC_SWITCH_SB, RC_SWITCH_POS_MID,  RC_AXIS_LEFT_X,  JOINT_SPEED_DEG_S, 60.0f, JOINT_WRIST_ROLL_LIMITS },
+    [SERVO_GRIPPER]     = { RC_SWITCH_SB, RC_SWITCH_POS_HIGH, RC_AXIS_LEFT_Y,  JOINT_SPEED_DEG_S, 90.0f, JOINT_GRIPPER_LIMITS },
+    [SERVO_SHOULDER]    = { RC_SWITCH_SC, RC_SWITCH_POS_LOW,  RC_AXIS_RIGHT_Y, JOINT_SPEED_DEG_S, 60.0f, JOINT_SHOULDER_LIMITS },
+    [SERVO_ELBOW]       = { RC_SWITCH_SC, RC_SWITCH_POS_MID,  RC_AXIS_RIGHT_Y, JOINT_SPEED_DEG_S, 125.0f, JOINT_ELBOW_LIMITS },
+    [SERVO_WRIST_PITCH] = { RC_SWITCH_SC, RC_SWITCH_POS_HIGH, RC_AXIS_RIGHT_Y, JOINT_SPEED_DEG_S, 135.0f, JOINT_WRIST_PITCH_LIMITS },
 };
 
 /* The whole servo pulse range on a 0-180 deg scale, the same for every joint */
@@ -130,11 +141,21 @@ static void write_position(servo_id_t servo)
     (void)xSemaphoreGive(states_mutex);
 }
 
+/* Characterization starts at the middle of the full range: the real limits are still unknown */
+static float start_position_deg(servo_id_t servo)
+{
+    if (CHARACTERIZATION_ENABLED == true) {
+        return (characterization_joint.min_deg + characterization_joint.max_deg) / 2.0f;
+    }
+
+    return controls[servo].start_deg;
+}
+
 static void move_to_start(void)
 {
     for (servo_id_t servo_i = 0; servo_i < SERVO_COUNT; servo_i++) {
-        const joint_config_t *joint = active_joint(servo_i);
-        positions_deg[servo_i] = (joint->min_deg + joint->max_deg) / 2.0f;
+        /* Clamped so a start angle outside the limits cannot drive a joint into its stop */
+        (void)joint_clamp_deg(active_joint(servo_i), start_position_deg(servo_i), &positions_deg[servo_i]);
         write_position(servo_i);
         vTaskDelay(pdMS_TO_TICKS(SERVO_START_STAGGER_MS));
     }
