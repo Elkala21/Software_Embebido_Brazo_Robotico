@@ -10,8 +10,11 @@
 #include "freertos/task.h"
 #include "freertos/queue.h"
 #include "freertos/event_groups.h"
+#include "freertos/semphr.h"
 #include <stdbool.h>
+#include <stddef.h>
 #include <stdint.h>
+#include <string.h>
 
 /* 4096 bytes: float math and driver calls with ample margin */
 #define CONTROL_TASK_STACK_SIZE     4096
@@ -79,15 +82,6 @@ static const joint_config_t characterization_joint = {
     .pulse_at_max_us = SERVO_PULSE_MAX_US,
 };
 
-static const char *const servo_names[SERVO_COUNT] = {
-    [SERVO_BASE]        = "base",
-    [SERVO_SHOULDER]    = "shoulder",
-    [SERVO_ELBOW]       = "elbow",
-    [SERVO_WRIST_PITCH] = "wrist pitch",
-    [SERVO_WRIST_ROLL]  = "wrist roll",
-    [SERVO_GRIPPER]     = "gripper",
-};
-
 static const char *TAG = "control";
 
 static bool started = false;
@@ -95,7 +89,10 @@ static control_task_ctx_t ctx;
 static float positions_deg[SERVO_COUNT];
 /* A joint moves only after its axis was seen at rest while selected */
 static bool armed[SERVO_COUNT];
-static bool moving[SERVO_COUNT];
+
+/* Copy of what was written to the servos, shared with other tasks under states_mutex */
+static control_joint_state_t states[SERVO_COUNT];
+static SemaphoreHandle_t states_mutex = NULL;
 
 static const joint_config_t *active_joint(servo_id_t servo)
 {
@@ -122,24 +119,15 @@ static void write_position(servo_id_t servo)
         return;
     }
 
-    (void)servo_set_pulse_us(servo, pulse_us);
-}
-
-/* Logged when a movement stops: that is where the operator found the physical stop */
-static void report_stop(servo_id_t servo)
-{
-    if ((CHARACTERIZATION_ENABLED == false) || (moving[servo] == false)) {
+    if (servo_set_pulse_us(servo, pulse_us) != ESP_OK) {
         return;
     }
 
-    moving[servo] = false;
-
-    uint16_t pulse_us;
-    if (joint_deg_to_pulse_us(active_joint(servo), positions_deg[servo], &pulse_us) != JOINT_OK) {
-        return;
-    }
-
-    ESP_LOGI(TAG, "%s stopped at %u us", servo_names[servo], (unsigned int)pulse_us);
+    /* Wait forever: every holder only copies a few bytes and never blocks while holding it */
+    (void)xSemaphoreTake(states_mutex, portMAX_DELAY);
+    states[servo].angle_deg = positions_deg[servo];
+    states[servo].pulse_us  = pulse_us;
+    (void)xSemaphoreGive(states_mutex);
 }
 
 static void move_to_start(void)
@@ -181,7 +169,6 @@ static void update_joint(servo_id_t servo, const rc_input_t *input)
     float axis = input->axes[control->axis];
     if (axis == 0.0f) {
         armed[servo] = true;
-        report_stop(servo);
         return;
     }
 
@@ -191,7 +178,6 @@ static void update_joint(servo_id_t servo, const rc_input_t *input)
 
     float target_deg = positions_deg[servo] + (axis * active_speed_deg_s(servo) * CONTROL_PERIOD_S);
     (void)joint_clamp_deg(active_joint(servo), target_deg, &positions_deg[servo]);
-    moving[servo] = true;
     write_position(servo);
 }
 
@@ -200,6 +186,8 @@ static void control_task(void *arg)
     (void)arg;
 
     move_to_start();
+    ESP_LOGI(TAG, "Joints at start position, characterization %s",
+             (CHARACTERIZATION_ENABLED == true) ? "ON" : "OFF");
 
     TickType_t last_wake = xTaskGetTickCount();
 
@@ -231,10 +219,36 @@ esp_err_t control_task_start(QueueHandle_t input_queue, EventGroupHandle_t event
     ctx.input_queue = input_queue;
     ctx.events      = events;
 
+    /* Created only once: a failed task creation below keeps it for the next attempt */
+    if (states_mutex == NULL) {
+        states_mutex = xSemaphoreCreateMutex();
+    }
+
+    if (states_mutex == NULL) {
+        return ESP_ERR_NO_MEM;
+    }
+
     if (xTaskCreate(control_task, "control", CONTROL_TASK_STACK_SIZE, NULL, CONTROL_TASK_PRIORITY, NULL) != pdPASS) {
         return ESP_ERR_NO_MEM;
     }
 
     started = true;
+    return ESP_OK;
+}
+
+esp_err_t control_task_get_states(control_joint_state_t states_out[SERVO_COUNT])
+{
+    if (started == false) {
+        return ESP_ERR_INVALID_STATE;
+    }
+
+    if (states_out == NULL) {
+        return ESP_ERR_INVALID_ARG;
+    }
+
+    (void)xSemaphoreTake(states_mutex, portMAX_DELAY);
+    memcpy(states_out, states, sizeof(states));
+    (void)xSemaphoreGive(states_mutex);
+
     return ESP_OK;
 }

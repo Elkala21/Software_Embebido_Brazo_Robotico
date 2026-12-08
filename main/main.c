@@ -2,6 +2,7 @@
 #include "rc_input.h"
 #include "radio_task.h"
 #include "control_task.h"
+#include "monitor_task.h"
 #include "esp_err.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/queue.h"
@@ -23,4 +24,5 @@ void app_main(void)
 
     ESP_ERROR_CHECK(radio_task_start(input_queue, events));
     ESP_ERROR_CHECK(control_task_start(input_queue, events));
+    ESP_ERROR_CHECK(monitor_task_start());
 }
