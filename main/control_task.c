@@ -31,22 +31,29 @@
 /* 60 deg/s: a fifth of the MG995 no-load speed (0.2 s / 60 deg), slow enough to aim by eye */
 #define JOINT_SPEED_DEG_S           60.0f
 
+/* Servo scale: 0-180 deg spans the whole SERVO_PULSE_MIN_US-SERVO_PULSE_MAX_US range */
+#define SERVO_SCALE_MAX_DEG         180
+#define SERVO_SCALE_SPAN_US         (SERVO_PULSE_MAX_US - SERVO_PULSE_MIN_US)
+
 /*
- * Angles on the servo scale 0-180 deg = 500-2500 us, so pulse = 500 + deg * 2000 / 180.
- * A 0-180 deg range is the full servo travel: it sets no physical limit.
+ * Pulse of a whole-degree angle on the servo scale, rounded to the nearest us.
+ * Integer math so it is a compile-time constant usable in the tables below.
  */
-#define JOINT_BASE_LIMITS           { .min_deg = 0.0f,  .max_deg = 90.0f,           \
-                                      .pulse_at_min_us = 500,  .pulse_at_max_us = 1500 }
-#define JOINT_WRIST_ROLL_LIMITS     { .min_deg = 0.0f,  .max_deg = 180.0f,          \
-                                      .pulse_at_min_us = 500,  .pulse_at_max_us = 2500 }
-#define JOINT_GRIPPER_LIMITS        { .min_deg = 45.0f, .max_deg = 150.0f,          \
-                                      .pulse_at_min_us = 1000, .pulse_at_max_us = 2167 }
-#define JOINT_SHOULDER_LIMITS       { .min_deg = 30.0f, .max_deg = 60.0f,           \
-                                      .pulse_at_min_us = 833,  .pulse_at_max_us = 1167 }
-#define JOINT_ELBOW_LIMITS          { .min_deg = 0.0f,  .max_deg = 180.0f,          \
-                                      .pulse_at_min_us = 500,  .pulse_at_max_us = 2500 }
-#define JOINT_WRIST_PITCH_LIMITS    { .min_deg = 0.0f,  .max_deg = 180.0f,          \
-                                      .pulse_at_min_us = 500,  .pulse_at_max_us = 2500 }
+#define SERVO_SCALE_PULSE_US(deg)   ((uint16_t)(SERVO_PULSE_MIN_US +                                \
+                                     (((deg) * SERVO_SCALE_SPAN_US) + (SERVO_SCALE_MAX_DEG / 2))     \
+                                     / SERVO_SCALE_MAX_DEG))
+
+/* Limits in whole degrees on the servo scale; 0-180 is the full travel and sets no limit */
+#define JOINT_LIMITS(min, max)      { .min_deg = (float)(min), .max_deg = (float)(max),     \
+                                      .pulse_at_min_us = SERVO_SCALE_PULSE_US(min),         \
+                                      .pulse_at_max_us = SERVO_SCALE_PULSE_US(max) }
+
+#define JOINT_BASE_LIMITS           JOINT_LIMITS(0, 110)
+#define JOINT_WRIST_ROLL_LIMITS     JOINT_LIMITS(0, 180)
+#define JOINT_GRIPPER_LIMITS        JOINT_LIMITS(60, 135)
+#define JOINT_SHOULDER_LIMITS       JOINT_LIMITS(30, 75)
+#define JOINT_ELBOW_LIMITS          JOINT_LIMITS(45, 180)
+#define JOINT_WRIST_PITCH_LIMITS    JOINT_LIMITS(0, 180)
 
 /* Kconfig leaves a disabled bool option undefined */
 #ifndef CONFIG_ARM_CHARACTERIZATION
@@ -78,20 +85,15 @@ typedef struct {
  */
 static const joint_control_t controls[SERVO_COUNT] = {
     [SERVO_BASE]        = { RC_SWITCH_SB, RC_SWITCH_POS_LOW,  RC_AXIS_LEFT_X,  JOINT_SPEED_DEG_S, 90.0f, JOINT_BASE_LIMITS },
-    [SERVO_WRIST_ROLL]  = { RC_SWITCH_SB, RC_SWITCH_POS_MID,  RC_AXIS_LEFT_X,  JOINT_SPEED_DEG_S, 60.0f, JOINT_WRIST_ROLL_LIMITS },
+    [SERVO_WRIST_ROLL]  = { RC_SWITCH_SB, RC_SWITCH_POS_MID,  RC_AXIS_LEFT_X,  JOINT_SPEED_DEG_S, 0.0f, JOINT_WRIST_ROLL_LIMITS },
     [SERVO_GRIPPER]     = { RC_SWITCH_SB, RC_SWITCH_POS_HIGH, RC_AXIS_LEFT_Y,  JOINT_SPEED_DEG_S, 90.0f, JOINT_GRIPPER_LIMITS },
-    [SERVO_SHOULDER]    = { RC_SWITCH_SC, RC_SWITCH_POS_LOW,  RC_AXIS_RIGHT_Y, JOINT_SPEED_DEG_S, 60.0f, JOINT_SHOULDER_LIMITS },
-    [SERVO_ELBOW]       = { RC_SWITCH_SC, RC_SWITCH_POS_MID,  RC_AXIS_RIGHT_Y, JOINT_SPEED_DEG_S, 125.0f, JOINT_ELBOW_LIMITS },
-    [SERVO_WRIST_PITCH] = { RC_SWITCH_SC, RC_SWITCH_POS_HIGH, RC_AXIS_RIGHT_Y, JOINT_SPEED_DEG_S, 135.0f, JOINT_WRIST_PITCH_LIMITS },
+    [SERVO_SHOULDER]    = { RC_SWITCH_SC, RC_SWITCH_POS_LOW,  RC_AXIS_RIGHT_Y, JOINT_SPEED_DEG_S, 30.0f, JOINT_SHOULDER_LIMITS },
+    [SERVO_ELBOW]       = { RC_SWITCH_SC, RC_SWITCH_POS_MID,  RC_AXIS_RIGHT_Y, JOINT_SPEED_DEG_S, 120.0f, JOINT_ELBOW_LIMITS },
+    [SERVO_WRIST_PITCH] = { RC_SWITCH_SC, RC_SWITCH_POS_HIGH, RC_AXIS_RIGHT_Y, JOINT_SPEED_DEG_S, 180.0f, JOINT_WRIST_PITCH_LIMITS },
 };
 
-/* The whole servo pulse range on a 0-180 deg scale, the same for every joint */
-static const joint_config_t characterization_joint = {
-    .min_deg         = 0.0f,
-    .max_deg         = 180.0f,
-    .pulse_at_min_us = SERVO_PULSE_MIN_US,
-    .pulse_at_max_us = SERVO_PULSE_MAX_US,
-};
+/* The whole servo pulse range, the same for every joint */
+static const joint_config_t characterization_joint = JOINT_LIMITS(0, SERVO_SCALE_MAX_DEG);
 
 static const char *TAG = "control";
 
