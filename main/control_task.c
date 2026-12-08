@@ -32,21 +32,21 @@
 #define JOINT_SPEED_DEG_S           60.0f
 
 /*
- * Placeholder until each joint is characterized: on a 0-180 deg = 500-2500 us
- * scale, 45-135 deg is 1000-2000 us, the MG995 nominal range.
+ * Angles on the servo scale 0-180 deg = 500-2500 us, so pulse = 500 + deg * 2000 / 180.
+ * A 0-180 deg range is the full servo travel: it sets no physical limit.
  */
-#define JOINT_BASE_LIMITS           { .min_deg = 45.0f, .max_deg = 135.0f,          \
-                                      .pulse_at_min_us = 1000, .pulse_at_max_us = 2000 }
-#define JOINT_WRIST_ROLL_LIMITS     { .min_deg = 45.0f, .max_deg = 135.0f,          \
-                                      .pulse_at_min_us = 1000, .pulse_at_max_us = 2000 }
-#define JOINT_GRIPPER_LIMITS        { .min_deg = 45.0f, .max_deg = 135.0f,          \
-                                      .pulse_at_min_us = 1000, .pulse_at_max_us = 2000 }
-#define JOINT_SHOULDER_LIMITS       { .min_deg = 45.0f, .max_deg = 135.0f,          \
-                                      .pulse_at_min_us = 1000, .pulse_at_max_us = 2000 }
-#define JOINT_ELBOW_LIMITS          { .min_deg = 45.0f, .max_deg = 135.0f,          \
-                                      .pulse_at_min_us = 1000, .pulse_at_max_us = 2000 }
-#define JOINT_WRIST_PITCH_LIMITS    { .min_deg = 45.0f, .max_deg = 135.0f,          \
-                                      .pulse_at_min_us = 1000, .pulse_at_max_us = 2000 }
+#define JOINT_BASE_LIMITS           { .min_deg = 0.0f,  .max_deg = 90.0f,           \
+                                      .pulse_at_min_us = 500,  .pulse_at_max_us = 1500 }
+#define JOINT_WRIST_ROLL_LIMITS     { .min_deg = 0.0f,  .max_deg = 180.0f,          \
+                                      .pulse_at_min_us = 500,  .pulse_at_max_us = 2500 }
+#define JOINT_GRIPPER_LIMITS        { .min_deg = 45.0f, .max_deg = 150.0f,          \
+                                      .pulse_at_min_us = 1000, .pulse_at_max_us = 2167 }
+#define JOINT_SHOULDER_LIMITS       { .min_deg = 30.0f, .max_deg = 60.0f,           \
+                                      .pulse_at_min_us = 833,  .pulse_at_max_us = 1167 }
+#define JOINT_ELBOW_LIMITS          { .min_deg = 0.0f,  .max_deg = 180.0f,          \
+                                      .pulse_at_min_us = 500,  .pulse_at_max_us = 2500 }
+#define JOINT_WRIST_PITCH_LIMITS    { .min_deg = 0.0f,  .max_deg = 180.0f,          \
+                                      .pulse_at_min_us = 500,  .pulse_at_max_us = 2500 }
 
 /* Kconfig leaves a disabled bool option undefined */
 #ifndef CONFIG_ARM_CHARACTERIZATION
