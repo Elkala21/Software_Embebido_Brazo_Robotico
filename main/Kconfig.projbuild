@@ -1,0 +1,11 @@
+menu "Robot arm"
+
+    config ARM_CHARACTERIZATION
+        bool "Joint characterization mode"
+        default n
+        help
+            Replaces every joint limit with the full servo pulse range, slows the
+            joints down and logs the pulse where each movement stops. Only for
+            measuring the physical limits: never enable it for normal operation.
+
+endmenu

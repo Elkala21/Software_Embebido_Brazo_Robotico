@@ -4,6 +4,8 @@
 #include "servo.h"
 #include "joint.h"
 #include "esp_err.h"
+#include "esp_log.h"
+#include "sdkconfig.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "freertos/queue.h"
@@ -33,6 +35,14 @@
 #define JOINT_PLACEHOLDER_LIMITS    { .min_deg = 45.0f, .max_deg = 135.0f,          \
                                       .pulse_at_min_us = 1000, .pulse_at_max_us = 2000 }
 
+/* Kconfig leaves a disabled bool option undefined */
+#ifndef CONFIG_ARM_CHARACTERIZATION
+#define CONFIG_ARM_CHARACTERIZATION 0
+#endif
+#define CHARACTERIZATION_ENABLED    (CONFIG_ARM_CHARACTERIZATION == 1)
+/* 20 deg/s: slow enough to stop the joint right as it touches its physical stop */
+#define CHARACTERIZATION_SPEED_DEG_S 20.0f
+
 typedef struct {
     rc_switch_t     selector;
     rc_switch_pos_t selector_pos;
@@ -61,26 +71,81 @@ static const joint_control_t controls[SERVO_COUNT] = {
     [SERVO_WRIST_PITCH] = { RC_SWITCH_SC, RC_SWITCH_POS_HIGH, RC_AXIS_RIGHT_Y, JOINT_SPEED_DEG_S, JOINT_PLACEHOLDER_LIMITS },
 };
 
+/* The whole servo pulse range on a 0-180 deg scale, the same for every joint */
+static const joint_config_t characterization_joint = {
+    .min_deg         = 0.0f,
+    .max_deg         = 180.0f,
+    .pulse_at_min_us = SERVO_PULSE_MIN_US,
+    .pulse_at_max_us = SERVO_PULSE_MAX_US,
+};
+
+static const char *const servo_names[SERVO_COUNT] = {
+    [SERVO_BASE]        = "base",
+    [SERVO_SHOULDER]    = "shoulder",
+    [SERVO_ELBOW]       = "elbow",
+    [SERVO_WRIST_PITCH] = "wrist pitch",
+    [SERVO_WRIST_ROLL]  = "wrist roll",
+    [SERVO_GRIPPER]     = "gripper",
+};
+
+static const char *TAG = "control";
+
 static bool started = false;
 static control_task_ctx_t ctx;
 static float positions_deg[SERVO_COUNT];
 /* A joint moves only after its axis was seen at rest while selected */
 static bool armed[SERVO_COUNT];
+static bool moving[SERVO_COUNT];
+
+static const joint_config_t *active_joint(servo_id_t servo)
+{
+    if (CHARACTERIZATION_ENABLED == true) {
+        return &characterization_joint;
+    }
+
+    return &controls[servo].joint;
+}
+
+static float active_speed_deg_s(servo_id_t servo)
+{
+    if (CHARACTERIZATION_ENABLED == true) {
+        return CHARACTERIZATION_SPEED_DEG_S;
+    }
+
+    return controls[servo].speed_deg_s;
+}
 
 static void write_position(servo_id_t servo)
 {
     uint16_t pulse_us;
-    if (joint_deg_to_pulse_us(&controls[servo].joint, positions_deg[servo], &pulse_us) != JOINT_OK) {
+    if (joint_deg_to_pulse_us(active_joint(servo), positions_deg[servo], &pulse_us) != JOINT_OK) {
         return;
     }
 
     (void)servo_set_pulse_us(servo, pulse_us);
 }
 
+/* Logged when a movement stops: that is where the operator found the physical stop */
+static void report_stop(servo_id_t servo)
+{
+    if ((CHARACTERIZATION_ENABLED == false) || (moving[servo] == false)) {
+        return;
+    }
+
+    moving[servo] = false;
+
+    uint16_t pulse_us;
+    if (joint_deg_to_pulse_us(active_joint(servo), positions_deg[servo], &pulse_us) != JOINT_OK) {
+        return;
+    }
+
+    ESP_LOGI(TAG, "%s stopped at %u us", servo_names[servo], (unsigned int)pulse_us);
+}
+
 static void move_to_start(void)
 {
     for (servo_id_t servo_i = 0; servo_i < SERVO_COUNT; servo_i++) {
-        const joint_config_t *joint = &controls[servo_i].joint;
+        const joint_config_t *joint = active_joint(servo_i);
         positions_deg[servo_i] = (joint->min_deg + joint->max_deg) / 2.0f;
         write_position(servo_i);
         vTaskDelay(pdMS_TO_TICKS(SERVO_START_STAGGER_MS));
@@ -116,6 +181,7 @@ static void update_joint(servo_id_t servo, const rc_input_t *input)
     float axis = input->axes[control->axis];
     if (axis == 0.0f) {
         armed[servo] = true;
+        report_stop(servo);
         return;
     }
 
@@ -123,8 +189,9 @@ static void update_joint(servo_id_t servo, const rc_input_t *input)
         return;
     }
 
-    float target_deg = positions_deg[servo] + (axis * control->speed_deg_s * CONTROL_PERIOD_S);
-    (void)joint_clamp_deg(&control->joint, target_deg, &positions_deg[servo]);
+    float target_deg = positions_deg[servo] + (axis * active_speed_deg_s(servo) * CONTROL_PERIOD_S);
+    (void)joint_clamp_deg(active_joint(servo), target_deg, &positions_deg[servo]);
+    moving[servo] = true;
     write_position(servo);
 }
 

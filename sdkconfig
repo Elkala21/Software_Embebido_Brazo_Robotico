@@ -430,6 +430,12 @@ CONFIG_PARTITION_TABLE_MD5=y
 # end of Partition Table
 
 #
+# Robot arm
+#
+# CONFIG_ARM_CHARACTERIZATION is not set
+# end of Robot arm
+
+#
 # Compiler options
 #
 CONFIG_COMPILER_OPTIMIZATION_DEBUG=y
