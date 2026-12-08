@@ -4,6 +4,7 @@
 #include "crsf.h"
 #include "rc_input.h"
 #include "esp_err.h"
+#include "esp_log.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "freertos/queue.h"
@@ -28,6 +29,8 @@ typedef struct {
     QueueHandle_t       input_queue;
     EventGroupHandle_t  events;
 } radio_task_ctx_t;
+
+static const char *TAG = "radio";
 
 static bool started = false;
 static radio_task_ctx_t ctx;
@@ -57,6 +60,24 @@ static bool process_bytes(crsf_parser_t *parser, const uint8_t *data, size_t len
     return true;
 }
 
+/* Logs only the transitions, so the monitor shows when the link changes */
+static void set_link_state(bool link_ok)
+{
+    bool was_ok = ((xEventGroupGetBits(ctx.events) & APP_EVENT_LINK_OK) != 0);
+    if (link_ok == was_ok) {
+        return;
+    }
+
+    if (link_ok == true) {
+        (void)xEventGroupSetBits(ctx.events, APP_EVENT_LINK_OK);
+        ESP_LOGI(TAG, "Link up");
+        return;
+    }
+
+    (void)xEventGroupClearBits(ctx.events, APP_EVENT_LINK_OK);
+    ESP_LOGW(TAG, "Link lost");
+}
+
 static void radio_task(void *arg)
 {
     (void)arg;
@@ -75,12 +96,12 @@ static void radio_task(void *arg)
 
         if (process_bytes(&parser, buffer, received) == true) {
             last_frame = now;
-            (void)xEventGroupSetBits(ctx.events, APP_EVENT_LINK_OK);
+            set_link_state(true);
             continue;
         }
 
         if ((now - last_frame) >= pdMS_TO_TICKS(RADIO_LINK_TIMEOUT_MS)) {
-            (void)xEventGroupClearBits(ctx.events, APP_EVENT_LINK_OK);
+            set_link_state(false);
         }
     }
 }
