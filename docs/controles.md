@@ -1,11 +1,17 @@
 # Controles del brazo (RadioMaster T8L)
 
-## Seguro: SE
+El switch **SE** elige el modo:
 
-El brazo **solo responde con SE liberado** (CH5 en su valor mínimo).
-Con SE presionado, ninguna articulación se mueve: ni con los sticks, ni con los switches, ni con la rueda.
+| SE | Modo | Para qué |
+|---|---|---|
+| Liberado (CH5 al mínimo) | **Manual** | Mover el brazo con los sticks, los switches y la rueda |
+| Presionado y bloqueado (CH5 al máximo) | **Programación** | Grabar, guardar y ejecutar rutinas de poses |
 
-## Sticks: SB elige qué mueve el stick izquierdo, SC qué mueve el derecho
+---
+
+## Modo manual (SE liberado)
+
+### Sticks: SB elige qué mueve el stick izquierdo, SC qué mueve el derecho
 
 | Posición del switch | Stick izquierdo (SB) | Stick derecho (SC) |
 |---|---|---|
@@ -15,30 +21,93 @@ Con SE presionado, ninguna articulación se mueve: ni con los sticks, ni con los
 
 Las posiciones 2ª y 3ª dejan un solo eje activo, para mover una articulación sin mover la otra por accidente.
 
-## Pitch de la muñeca: SA y SD
+### Pitch de la muñeca: SA y SD
 
 | SA | SD | Pitch |
 |---|---|---|
-| Activo | Inactivo | Sube |
-| Inactivo | Activo | Baja |
+| Presionado | Suelto | Sube |
+| Suelto | Presionado | Baja |
 | Los dos o ninguno | | Se queda quieto |
 
-"Activo" es la posición HIGH del switch, la que envía el valor máximo del canal.
-
-## Pinza: rueda S1 (CH10)
+### Pinza: rueda S1 (CH10)
 
 La **posición de la rueda es la posición de la pinza**: en un extremo, cerrada; en el otro, abierta.
 Si la rueda se gira rápido, la pinza la sigue a su velocidad máxima, sin saltos.
 
-## Cómo se mueven los sticks y switches
+### Cómo se mueve
 
-- **Por velocidad:** mientras el stick o el switch está activo, la articulación avanza. Con los sticks, cuanto más los empujas, más rápido avanza. Al soltar, se queda donde está.
+- **Por velocidad:** mientras el stick o el botón está activo, la articulación avanza. Con los sticks, cuanto más los empujas, más rápido avanza. Al soltar, se queda donde está.
 - **Límites:** ninguna articulación pasa de sus límites físicos.
-- **Armado:** después de cambiar un switch, liberar SE o recuperar la señal, una articulación no se mueve hasta que su stick pasa por el centro, o hasta que SA y SD quedan en reposo. Esto evita saltos.
+- **Armado:** después de cambiar un switch, volver del modo programación o recuperar la señal, una articulación no se mueve hasta que su stick pasa por el centro, o hasta que SA y SD quedan sueltos. Esto evita saltos.
+
+---
+
+## Modo programación (SE bloqueado)
+
+En este modo los sticks y SA/SD **no mueven el brazo**: sirven para editar y ejecutar rutinas.
+
+### Las dos listas de pasos
+
+Cada lista tiene **10 pasos** (del 0 al 9). Cada paso guarda la posición de los 6 servos.
+
+| Lista | Dónde vive | Para qué |
+|---|---|---|
+| **Local** | RAM: se borra al apagar | Grabar y ejecutar la rutina |
+| **NVS** | Flash: sobrevive a los reinicios | Guardar la rutina de forma permanente |
+
+Borrar un paso **lo deja vacío**: los demás pasos conservan su número, y la rutina se salta los vacíos.
+
+### Elegir el paso [i]
+
+| Stick | Movimiento | Efecto |
+|---|---|---|
+| Izquierdo | Golpe a la derecha / izquierda | Paso local siguiente / anterior |
+| Derecho | Golpe a la derecha / izquierda | Paso NVS siguiente / anterior |
+
+Cada golpe mueve **un** paso. Para el siguiente golpe, el stick tiene que regresar al centro.
+
+### Botones SA y SD
+
+| Gesto | Acción |
+|---|---|
+| **Doble clic en SA** | Guarda la pose actual del brazo en `local[i]` |
+| **Doble clic en SD** | Borra `local[i]` |
+| **Mantener SA 2 s** | Copia `local[i]` en `NVS[i]` (i = paso elegido con el stick derecho) |
+| **Mantener SD 2 s** | Borra `NVS[i]` |
+| **Clic en SA + SD a la vez** | Ejecuta la rutina local |
+| **Mantener SA + SD 5 s** | Reemplaza **toda** la lista local con la de la NVS |
+
+- **Clic:** presionar y soltar en menos de 0.5 s.
+- **Doble clic:** el segundo clic empieza a menos de 0.4 s de haber soltado el primero.
+- Una pulsación de entre 0.5 s y 2 s no hace nada.
+- Al entrar al modo, SA y SD se ignoran hasta que estén **sueltos los dos**.
+
+### Ejecutar la rutina
+
+- Las ejecuciones van **de ida y vuelta**: la primera recorre los pasos del primero al último, la siguiente del último al primero, y así sucesivamente.
+- Todas las articulaciones se mueven a la vez y **llegan juntas** a cada paso.
+- **Una vez iniciada, la rutina termina sola**: mientras corre, se ignoran los sticks, los botones y SE.
+- **Si se pierde la señal**, la rutina se pausa. El siguiente clic en SA+SD la continúa desde el último paso al que llegó.
+
+### Ejemplo: grabar y guardar una rutina de 3 poses
+
+1. En modo manual, lleva el brazo a la primera pose. Bloquea SE.
+2. Con el stick izquierdo, elige `local[0]`. Haz doble clic en SA.
+3. Libera SE, lleva el brazo a la segunda pose, bloquea SE, elige `local[1]` y haz doble clic en SA.
+4. Repite para la tercera pose en `local[2]`.
+5. Haz clic en SA+SD para probar la rutina; otro clic la regresa al inicio.
+6. Para guardarla: con el stick derecho elige `NVS[0]` y mantén SA 2 s. Repite con `NVS[1]` y `NVS[2]`.
+7. Después de un reinicio: bloquea SE, mantén SA+SD 5 s para recuperarla y haz clic en SA+SD para ejecutarla.
+
+---
+
+## En cualquier modo
+
 - **Sin enlace:** si el control se apaga o pierde señal, todo se queda quieto.
+- El monitor serie muestra el ángulo de cada servo y cada acción del modo programación (paso elegido, guardado, borrado, inicio y fin de la rutina).
 
 ## Pendiente de verificar en el brazo
 
-- Que "arriba" en SB y SC corresponda a LOW, y que la posición activa de SA y SD sea la esperada.
-- Que S1 esté asignada a CH10 en los mixers del modelo en EdgeTX.
+- Que "arriba" en SB y SC corresponda a LOW, y que SA y SD presionados envíen HIGH.
+- Que S1 esté asignada a CH10 en los mixers del modelo en EdgeTX, con **Switch Mode = Wide** en ExpressLRS para que la rueda tenga resolución fina.
 - El sentido de giro de cada articulación. Si alguna gira al revés, se corrige en `main/control_task.c`.
