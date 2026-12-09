@@ -6,12 +6,30 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/queue.h"
 #include "freertos/event_groups.h"
+#include <stdbool.h>
+#include <stddef.h>
 #include <stdint.h>
 
 typedef struct {
     float       angle_deg;
     uint16_t    pulse_us;
 } control_joint_state_t;
+
+typedef enum {
+    CONTROL_MODE_NO_LINK,
+    CONTROL_MODE_MANUAL,
+    CONTROL_MODE_PROGRAMMING,
+    CONTROL_MODE_ROUTINE,
+} control_mode_t;
+
+typedef struct {
+    control_mode_t  mode;
+    size_t          local_index;
+    bool            local_used;
+    size_t          nvs_index;
+    bool            nvs_used;
+    bool            routine_forward;    /* direction of the running routine, or of the next run */
+} control_status_t;
 
 /*
  * Starts the periodic task that moves the joints from the sticks, switches and
@@ -30,5 +48,11 @@ esp_err_t control_task_start(QueueHandle_t input_queue, EventGroupHandle_t event
  * Returns ESP_ERR_INVALID_STATE if the control task was not started.
  */
 esp_err_t control_task_get_states(control_joint_state_t states_out[SERVO_COUNT]);
+
+/*
+ * Copies the current mode and the selected sequence steps. Safe to call from
+ * any task. Returns ESP_ERR_INVALID_STATE if the control task was not started.
+ */
+esp_err_t control_task_get_status(control_status_t *status_out);
 
 #endif /* CONTROL_TASK_H */

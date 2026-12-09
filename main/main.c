@@ -4,6 +4,7 @@
 #include "storage_task.h"
 #include "control_task.h"
 #include "monitor_task.h"
+#include "display_task.h"
 #include "esp_err.h"
 #include "nvs_flash.h"
 #include "freertos/FreeRTOS.h"
@@ -46,4 +47,5 @@ void app_main(void)
     ESP_ERROR_CHECK(storage_task_start());
     ESP_ERROR_CHECK(control_task_start(input_queue, events));
     ESP_ERROR_CHECK(monitor_task_start());
+    ESP_ERROR_CHECK(display_task_start());
 }

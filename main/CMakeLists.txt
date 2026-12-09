@@ -3,6 +3,7 @@ idf_component_register(SRCS "main.c"
                             "control_task.c"
                             "monitor_task.c"
                             "storage_task.c"
+                            "display_task.c"
                        INCLUDE_DIRS "."
                        PRIV_REQUIRES bsp
                                      crsf

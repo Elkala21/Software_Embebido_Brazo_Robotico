@@ -231,8 +231,9 @@ static bool programming = false;
 /* Advanced by one period per cycle, which is exact because the loop runs on xTaskDelayUntil */
 static uint32_t uptime_ms = 0;
 
-/* Copy of what was written to the servos, shared with other tasks under states_mutex */
+/* Copy of what was written to the servos and of the mode, shared with other tasks under states_mutex */
 static control_joint_state_t states[SERVO_COUNT];
+static control_status_t status;
 static SemaphoreHandle_t states_mutex = NULL;
 
 static const joint_config_t *active_joint(servo_id_t servo)
@@ -652,6 +653,8 @@ static void enter_programming(void)
     local_selector.flick_armed = false;
     nvs_selector.flick_armed   = false;
     ESP_LOGI(TAG, "Programming mode");
+    log_step(&local_selector, &local_sequence);
+    log_step(&nvs_selector, &nvs_sequence);
 }
 
 static void update_programming(const rc_input_t *input)
@@ -677,6 +680,22 @@ static void update_manual(const rc_input_t *input)
     for (servo_id_t servo_i = 0; servo_i < SERVO_COUNT; servo_i++) {
         update_joint(servo_i, input);
     }
+}
+
+static void publish_status(control_mode_t mode)
+{
+    control_status_t current = {
+        .mode            = mode,
+        .local_index     = local_selector.index,
+        .local_used      = local_sequence.steps[local_selector.index].used,
+        .nvs_index       = nvs_selector.index,
+        .nvs_used        = nvs_sequence.steps[nvs_selector.index].used,
+        .routine_forward = (routine.direction == SEQUENCE_DIR_FORWARD),
+    };
+
+    (void)xSemaphoreTake(states_mutex, portMAX_DELAY);
+    status = current;
+    (void)xSemaphoreGive(states_mutex);
 }
 
 static void load_sequences(void)
@@ -710,6 +729,7 @@ static void control_task(void *arg)
             disarm_all();
             pause_routine();
             programming = false;
+            publish_status(CONTROL_MODE_NO_LINK);
             continue;
         }
 
@@ -717,15 +737,18 @@ static void control_task(void *arg)
         if (routine.running == true) {
             disarm_all();
             update_routine();
+            publish_status(CONTROL_MODE_ROUTINE);
             continue;
         }
 
         if (is_manual_mode(&input) == true) {
             update_manual(&input);
+            publish_status(CONTROL_MODE_MANUAL);
             continue;
         }
 
         update_programming(&input);
+        publish_status(CONTROL_MODE_PROGRAMMING);
     }
 }
 
@@ -771,6 +794,23 @@ esp_err_t control_task_get_states(control_joint_state_t states_out[SERVO_COUNT])
 
     (void)xSemaphoreTake(states_mutex, portMAX_DELAY);
     memcpy(states_out, states, sizeof(states));
+    (void)xSemaphoreGive(states_mutex);
+
+    return ESP_OK;
+}
+
+esp_err_t control_task_get_status(control_status_t *status_out)
+{
+    if (started == false) {
+        return ESP_ERR_INVALID_STATE;
+    }
+
+    if (status_out == NULL) {
+        return ESP_ERR_INVALID_ARG;
+    }
+
+    (void)xSemaphoreTake(states_mutex, portMAX_DELAY);
+    *status_out = status;
     (void)xSemaphoreGive(states_mutex);
 
     return ESP_OK;
