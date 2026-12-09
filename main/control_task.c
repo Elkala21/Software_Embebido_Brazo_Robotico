@@ -3,6 +3,10 @@
 #include "rc_input.h"
 #include "servo.h"
 #include "joint.h"
+#include "sequence.h"
+#include "sequence_store.h"
+#include "switch_gesture.h"
+#include "storage_task.h"
 #include "esp_err.h"
 #include "esp_log.h"
 #include "sdkconfig.h"
@@ -64,12 +68,27 @@
 /* 20 deg/s: slow enough to stop the joint right as it touches its physical stop */
 #define CHARACTERIZATION_SPEED_DEG_S 20.0f
 
-/* SE released sends the channel minimum; any other position locks the whole arm */
-#define ARM_LOCK_SWITCH             RC_SWITCH_SE
-#define ARM_UNLOCKED_POS            RC_SWITCH_POS_LOW
+/* SE released sends the channel minimum and gives manual control; latched, it selects programming */
+#define MODE_SWITCH                 RC_SWITCH_SE
+#define MANUAL_MODE_POS             RC_SWITCH_POS_LOW
 
 /* 2-position switches report LOW or HIGH; HIGH is the active position */
 #define SWITCH_ACTIVE_POS           RC_SWITCH_POS_HIGH
+
+/* Programming gestures: SA is button A (save), SD is button B (delete) */
+#define GESTURE_SWITCH_A            RC_SWITCH_SA
+#define GESTURE_SWITCH_B            RC_SWITCH_SD
+/* 500 ms: a deliberate tap lasts well under half a second */
+#define GESTURE_CLICK_MAX_MS        500
+/* 400 ms: close to the usual desktop double-click time */
+#define GESTURE_DOUBLE_GAP_MS       400
+/* 2 s: far longer than a click, so a hold is never triggered by a slow tap */
+#define GESTURE_HOLD_MS             2000
+/* 5 s: recall overwrites the whole local sequence, so it needs the longest hold */
+#define GESTURE_BOTH_HOLD_MS        5000
+
+/* Half deflection: a deliberate flick, well outside the dead zone */
+#define STEP_FLICK_THRESHOLD        0.5f
 
 #define SELECTOR_POS_BIT(pos)       ((uint8_t)(1U << (pos)))
 
@@ -110,6 +129,22 @@ typedef struct {
     QueueHandle_t       input_queue;
     EventGroupHandle_t  events;
 } control_task_ctx_t;
+
+/* Index chosen with one stick: one step per flick, the stick must return to rest between flicks */
+typedef struct {
+    const char      *name;
+    size_t          index;
+    bool            flick_armed;
+} step_selector_t;
+
+typedef struct {
+    bool            running;
+    sequence_dir_t  direction;      /* of the current run, or of the next one when stopped */
+    size_t          last_reached;   /* SEQUENCE_MAX_STEPS: at the end the next run starts from */
+    size_t          target;
+} routine_t;
+
+_Static_assert(SEQUENCE_JOINT_COUNT == SERVO_COUNT, "a sequence step must hold one angle per servo");
 
 /* SB drives the left stick, SC the right stick; positions LOW, MID, HIGH = 1st, 2nd, 3rd */
 static const joint_control_t controls[SERVO_COUNT] = {
@@ -175,6 +210,26 @@ static control_task_ctx_t ctx;
 static float positions_deg[SERVO_COUNT];
 /* A velocity joint moves only after its input was seen at rest while selected */
 static bool armed[SERVO_COUNT];
+
+static const switch_gesture_config_t gesture_config = {
+    .click_max_ms  = GESTURE_CLICK_MAX_MS,
+    .double_gap_ms = GESTURE_DOUBLE_GAP_MS,
+    .hold_ms       = GESTURE_HOLD_MS,
+    .both_hold_ms  = GESTURE_BOTH_HOLD_MS,
+};
+
+static sequence_t local_sequence;
+/* RAM copy of the stored sequence: every change is handed to the storage task */
+static sequence_t nvs_sequence;
+static step_selector_t local_selector = { .name = "local" };
+static step_selector_t nvs_selector   = { .name = "NVS" };
+static switch_gesture_t gestures;
+/* Gestures start only after SA and SD were seen released, so a button held while entering is ignored */
+static bool gestures_ready = false;
+static routine_t routine;
+static bool programming = false;
+/* Advanced by one period per cycle, which is exact because the loop runs on xTaskDelayUntil */
+static uint32_t uptime_ms = 0;
 
 /* Copy of what was written to the servos, shared with other tasks under states_mutex */
 static control_joint_state_t states[SERVO_COUNT];
@@ -252,9 +307,9 @@ static void disarm_all(void)
     }
 }
 
-static bool is_arm_unlocked(const rc_input_t *input)
+static bool is_manual_mode(const rc_input_t *input)
 {
-    return (input->switches[ARM_LOCK_SWITCH] == ARM_UNLOCKED_POS);
+    return (input->switches[MODE_SWITCH] == MANUAL_MODE_POS);
 }
 
 static void move_joint_by(servo_id_t servo, float delta_deg)
@@ -345,10 +400,301 @@ static void update_joint(servo_id_t servo, const rc_input_t *input)
     update_velocity_joint(servo, input);
 }
 
+static void log_step(const step_selector_t *selector, const sequence_t *sequence)
+{
+    const char *content = "empty";
+    if (sequence->steps[selector->index].used == true) {
+        content = "used";
+    }
+
+    ESP_LOGI(TAG, "%s[%u] selected (%s)", selector->name, (unsigned int)selector->index, content);
+}
+
+static void select_step(step_selector_t *selector, float axis, const sequence_t *sequence)
+{
+    /* rc_input returns exactly 0 inside the dead zone */
+    if (axis == 0.0f) {
+        selector->flick_armed = true;
+        return;
+    }
+
+    if ((selector->flick_armed == false) || (fabsf(axis) < STEP_FLICK_THRESHOLD)) {
+        return;
+    }
+
+    selector->flick_armed = false;
+
+    if ((axis > 0.0f) && (selector->index < (SEQUENCE_MAX_STEPS - 1U))) {
+        selector->index++;
+    }
+
+    if ((axis < 0.0f) && (selector->index > 0U)) {
+        selector->index--;
+    }
+
+    log_step(selector, sequence);
+}
+
+static void request_nvs_save(void)
+{
+    esp_err_t err = storage_task_request_save(&nvs_sequence);
+    if (err != ESP_OK) {
+        ESP_LOGE(TAG, "NVS save request failed: %s", esp_err_to_name(err));
+    }
+}
+
+static void save_local_step(void)
+{
+    if (sequence_set_step(&local_sequence, local_selector.index, positions_deg) != SEQUENCE_OK) {
+        ESP_LOGW(TAG, "local[%u] not saved", (unsigned int)local_selector.index);
+        return;
+    }
+
+    ESP_LOGI(TAG, "Arm pose saved in local[%u]", (unsigned int)local_selector.index);
+}
+
+static void delete_local_step(void)
+{
+    (void)sequence_clear_step(&local_sequence, local_selector.index);
+    ESP_LOGI(TAG, "local[%u] deleted", (unsigned int)local_selector.index);
+}
+
+static void save_nvs_step(void)
+{
+    (void)sequence_copy_step(&nvs_sequence, &local_sequence, nvs_selector.index);
+    request_nvs_save();
+    ESP_LOGI(TAG, "local[%u] copied to NVS[%u]", (unsigned int)nvs_selector.index, (unsigned int)nvs_selector.index);
+}
+
+static void delete_nvs_step(void)
+{
+    (void)sequence_clear_step(&nvs_sequence, nvs_selector.index);
+    request_nvs_save();
+    ESP_LOGI(TAG, "NVS[%u] deleted", (unsigned int)nvs_selector.index);
+}
+
+static void reset_routine(void)
+{
+    routine.running      = false;
+    routine.direction    = SEQUENCE_DIR_FORWARD;
+    routine.last_reached = SEQUENCE_MAX_STEPS;
+}
+
+static void recall_nvs(void)
+{
+    local_sequence = nvs_sequence;
+    reset_routine();
+    ESP_LOGI(TAG, "NVS sequence recalled into local");
+}
+
+/* The next run goes the other way, starting from the end this run reached */
+static void end_run(void)
+{
+    routine.running      = false;
+    routine.last_reached = SEQUENCE_MAX_STEPS;
+
+    if (routine.direction == SEQUENCE_DIR_FORWARD) {
+        routine.direction = SEQUENCE_DIR_BACKWARD;
+        return;
+    }
+
+    routine.direction = SEQUENCE_DIR_FORWARD;
+}
+
+static void start_routine(void)
+{
+    size_t first;
+    if (sequence_find_used(&local_sequence, routine.last_reached, routine.direction, &first) != SEQUENCE_OK) {
+        ESP_LOGW(TAG, "No local step to run");
+        end_run();
+        return;
+    }
+
+    routine.target  = first;
+    routine.running = true;
+    ESP_LOGI(TAG, "Routine started %s", (routine.direction == SEQUENCE_DIR_FORWARD) ? "forward" : "backward");
+}
+
+/* A run interrupted by a lost link resumes later from the last step it reached, same direction */
+static void pause_routine(void)
+{
+    if (routine.running == false) {
+        return;
+    }
+
+    routine.running = false;
+    ESP_LOGW(TAG, "Routine paused: radio link lost");
+}
+
+/*
+ * Moves every joint one period towards the target so that all of them arrive
+ * together: the joint that needs the longest time sets the pace for the rest.
+ * Returns true once the target is reached.
+ */
+static bool move_towards(const float target_deg[SERVO_COUNT])
+{
+    float clamped_deg[SERVO_COUNT];
+    float time_s = 0.0f;
+
+    for (servo_id_t servo_i = 0; servo_i < SERVO_COUNT; servo_i++) {
+        clamped_deg[servo_i] = positions_deg[servo_i];
+        (void)joint_clamp_deg(active_joint(servo_i), target_deg[servo_i], &clamped_deg[servo_i]);
+        time_s = fmaxf(time_s, fabsf(clamped_deg[servo_i] - positions_deg[servo_i]) / active_speed_deg_s(servo_i));
+    }
+
+    float fraction = 1.0f;
+    if (time_s > CONTROL_PERIOD_S) {
+        fraction = CONTROL_PERIOD_S / time_s;
+    }
+
+    for (servo_id_t servo_i = 0; servo_i < SERVO_COUNT; servo_i++) {
+        move_joint_by(servo_i, (clamped_deg[servo_i] - positions_deg[servo_i]) * fraction);
+    }
+
+    return (fraction == 1.0f);
+}
+
+static void update_routine(void)
+{
+    float target_deg[SEQUENCE_JOINT_COUNT];
+    if (sequence_get_step(&local_sequence, routine.target, target_deg) != SEQUENCE_OK) {
+        end_run();
+        return;
+    }
+
+    if (move_towards(target_deg) == false) {
+        return;
+    }
+
+    routine.last_reached = routine.target;
+    if (sequence_find_used(&local_sequence, routine.target, routine.direction, &routine.target) == SEQUENCE_OK) {
+        return;
+    }
+
+    end_run();
+    ESP_LOGI(TAG, "Routine finished");
+}
+
+static void handle_both_gesture(switch_gesture_event_kind_t kind)
+{
+    if (kind == SWITCH_GESTURE_EVENT_CLICK) {
+        start_routine();
+        return;
+    }
+
+    if (kind == SWITCH_GESTURE_EVENT_HOLD) {
+        recall_nvs();
+    }
+}
+
+static void handle_save_gesture(switch_gesture_event_kind_t kind)
+{
+    if (kind == SWITCH_GESTURE_EVENT_DOUBLE_CLICK) {
+        save_local_step();
+        return;
+    }
+
+    if (kind == SWITCH_GESTURE_EVENT_HOLD) {
+        save_nvs_step();
+    }
+}
+
+static void handle_delete_gesture(switch_gesture_event_kind_t kind)
+{
+    if (kind == SWITCH_GESTURE_EVENT_DOUBLE_CLICK) {
+        delete_local_step();
+        return;
+    }
+
+    if (kind == SWITCH_GESTURE_EVENT_HOLD) {
+        delete_nvs_step();
+    }
+}
+
+static void handle_gesture(const switch_gesture_event_t *event)
+{
+    if (event->buttons == SWITCH_GESTURE_BOTH) {
+        handle_both_gesture(event->kind);
+        return;
+    }
+
+    if (event->buttons == SWITCH_GESTURE_A) {
+        handle_save_gesture(event->kind);
+        return;
+    }
+
+    if (event->buttons == SWITCH_GESTURE_B) {
+        handle_delete_gesture(event->kind);
+    }
+}
+
+static void update_gestures(const rc_input_t *input)
+{
+    bool a_pressed = (input->switches[GESTURE_SWITCH_A] == SWITCH_ACTIVE_POS);
+    bool b_pressed = (input->switches[GESTURE_SWITCH_B] == SWITCH_ACTIVE_POS);
+
+    if (gestures_ready == false) {
+        gestures_ready = (a_pressed == false) && (b_pressed == false);
+        return;
+    }
+
+    switch_gesture_event_t event;
+    (void)switch_gesture_update(&gestures, a_pressed, b_pressed, uptime_ms, &event);
+    handle_gesture(&event);
+}
+
+/* Fresh gesture and flick state, so input left over from manual mode triggers nothing */
+static void enter_programming(void)
+{
+    programming = true;
+    (void)switch_gesture_init(&gestures, &gesture_config);
+    gestures_ready = false;
+    local_selector.flick_armed = false;
+    nvs_selector.flick_armed   = false;
+    ESP_LOGI(TAG, "Programming mode");
+}
+
+static void update_programming(const rc_input_t *input)
+{
+    disarm_all();
+
+    if (programming == false) {
+        enter_programming();
+    }
+
+    select_step(&local_selector, input->axes[RC_AXIS_LEFT_X], &local_sequence);
+    select_step(&nvs_selector, input->axes[RC_AXIS_RIGHT_X], &nvs_sequence);
+    update_gestures(input);
+}
+
+static void update_manual(const rc_input_t *input)
+{
+    if (programming == true) {
+        programming = false;
+        ESP_LOGI(TAG, "Manual mode");
+    }
+
+    for (servo_id_t servo_i = 0; servo_i < SERVO_COUNT; servo_i++) {
+        update_joint(servo_i, input);
+    }
+}
+
+static void load_sequences(void)
+{
+    (void)sequence_clear(&local_sequence);
+    reset_routine();
+
+    esp_err_t err = sequence_store_load(&nvs_sequence);
+    if (err != ESP_OK) {
+        ESP_LOGE(TAG, "NVS sequence not loaded: %s", esp_err_to_name(err));
+    }
+}
+
 static void control_task(void *arg)
 {
     (void)arg;
 
+    load_sequences();
     move_to_start();
     ESP_LOGI(TAG, "Joints at start position, characterization %s",
              (CHARACTERIZATION_ENABLED == true) ? "ON" : "OFF");
@@ -357,21 +703,29 @@ static void control_task(void *arg)
 
     while (1) {
         (void)xTaskDelayUntil(&last_wake, pdMS_TO_TICKS(CONTROL_PERIOD_MS));
+        uptime_ms += CONTROL_PERIOD_MS;
 
         rc_input_t input;
         if (read_input(&input) == false) {
             disarm_all();
+            pause_routine();
+            programming = false;
             continue;
         }
 
-        if (is_arm_unlocked(&input) == false) {
+        /* A running routine ignores every input until it reaches its end */
+        if (routine.running == true) {
             disarm_all();
+            update_routine();
             continue;
         }
 
-        for (servo_id_t servo_i = 0; servo_i < SERVO_COUNT; servo_i++) {
-            update_joint(servo_i, &input);
+        if (is_manual_mode(&input) == true) {
+            update_manual(&input);
+            continue;
         }
+
+        update_programming(&input);
     }
 }
 
