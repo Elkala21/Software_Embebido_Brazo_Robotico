@@ -11,6 +11,7 @@
 #include "freertos/queue.h"
 #include "freertos/event_groups.h"
 #include "freertos/semphr.h"
+#include <math.h>
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
@@ -63,11 +64,44 @@
 /* 20 deg/s: slow enough to stop the joint right as it touches its physical stop */
 #define CHARACTERIZATION_SPEED_DEG_S 20.0f
 
+/* SE released sends the channel minimum; any other position locks the whole arm */
+#define ARM_LOCK_SWITCH             RC_SWITCH_SE
+#define ARM_UNLOCKED_POS            RC_SWITCH_POS_LOW
+
+/* 2-position switches report LOW or HIGH; HIGH is the active position */
+#define SWITCH_ACTIVE_POS           RC_SWITCH_POS_HIGH
+
+#define SELECTOR_POS_BIT(pos)       ((uint8_t)(1U << (pos)))
+
+typedef enum {
+    CONTROL_SOURCE_AXIS,            /* velocity from one stick axis, gated by a selector switch */
+    CONTROL_SOURCE_SWITCH_PAIR,     /* fixed velocity while one of two switches is active */
+    CONTROL_SOURCE_KNOB,            /* knob position is the joint position */
+} control_source_t;
+
 typedef struct {
     rc_switch_t     selector;
-    rc_switch_pos_t selector_pos;
+    uint8_t         selector_positions;     /* SELECTOR_POS_BIT of every enabling position */
     rc_axis_t       axis;
-    float           speed_deg_s;
+} axis_source_t;
+
+typedef struct {
+    rc_switch_t     increase;
+    rc_switch_t     decrease;
+} switch_pair_source_t;
+
+typedef struct {
+    rc_knob_t       knob;
+} knob_source_t;
+
+typedef struct {
+    control_source_t source;
+    union {
+        axis_source_t           axis;
+        switch_pair_source_t    switch_pair;
+        knob_source_t           knob;
+    };
+    float           speed_deg_s;    /* knob joints: maximum speed while following the knob */
     float           start_deg;
     joint_config_t  joint;
 } joint_control_t;
@@ -77,19 +111,58 @@ typedef struct {
     EventGroupHandle_t  events;
 } control_task_ctx_t;
 
-/*
- * SB picks the left stick joint, SC the right stick joint. The right stick
- * self-centers on both axes, so it drives the joints that hold the arm's
- * weight. The left Y axis (throttle) does not self-center, so it drives the
- * gripper, the only joint that is safe to keep moving until its limit.
- */
+/* SB drives the left stick, SC the right stick; positions LOW, MID, HIGH = 1st, 2nd, 3rd */
 static const joint_control_t controls[SERVO_COUNT] = {
-    [SERVO_BASE]        = { RC_SWITCH_SB, RC_SWITCH_POS_LOW,  RC_AXIS_LEFT_X,  JOINT_SPEED_DEG_S, 90.0f, JOINT_BASE_LIMITS },
-    [SERVO_WRIST_ROLL]  = { RC_SWITCH_SB, RC_SWITCH_POS_MID,  RC_AXIS_LEFT_X,  JOINT_SPEED_DEG_S, 0.0f, JOINT_WRIST_ROLL_LIMITS },
-    [SERVO_GRIPPER]     = { RC_SWITCH_SB, RC_SWITCH_POS_HIGH, RC_AXIS_LEFT_Y,  JOINT_SPEED_DEG_S, 90.0f, JOINT_GRIPPER_LIMITS },
-    [SERVO_SHOULDER]    = { RC_SWITCH_SC, RC_SWITCH_POS_LOW,  RC_AXIS_RIGHT_Y, JOINT_SPEED_DEG_S, 30.0f, JOINT_SHOULDER_LIMITS },
-    [SERVO_ELBOW]       = { RC_SWITCH_SC, RC_SWITCH_POS_MID,  RC_AXIS_RIGHT_Y, JOINT_SPEED_DEG_S, 120.0f, JOINT_ELBOW_LIMITS },
-    [SERVO_WRIST_PITCH] = { RC_SWITCH_SC, RC_SWITCH_POS_HIGH, RC_AXIS_RIGHT_Y, JOINT_SPEED_DEG_S, 180.0f, JOINT_WRIST_PITCH_LIMITS },
+    [SERVO_BASE] = {
+        .source      = CONTROL_SOURCE_AXIS,
+        .axis        = { .selector = RC_SWITCH_SB, .axis = RC_AXIS_LEFT_X,
+                         .selector_positions = SELECTOR_POS_BIT(RC_SWITCH_POS_LOW) |
+                                               SELECTOR_POS_BIT(RC_SWITCH_POS_HIGH) },
+        .speed_deg_s = JOINT_SPEED_DEG_S,
+        .start_deg   = 90.0f,
+        .joint       = JOINT_BASE_LIMITS,
+    },
+    [SERVO_SHOULDER] = {
+        .source      = CONTROL_SOURCE_AXIS,
+        .axis        = { .selector = RC_SWITCH_SB, .axis = RC_AXIS_LEFT_Y,
+                         .selector_positions = SELECTOR_POS_BIT(RC_SWITCH_POS_LOW) |
+                                               SELECTOR_POS_BIT(RC_SWITCH_POS_MID) },
+        .speed_deg_s = JOINT_SPEED_DEG_S,
+        .start_deg   = 30.0f,
+        .joint       = JOINT_SHOULDER_LIMITS,
+    },
+    [SERVO_ELBOW] = {
+        .source      = CONTROL_SOURCE_AXIS,
+        .axis        = { .selector = RC_SWITCH_SC, .axis = RC_AXIS_RIGHT_Y,
+                         .selector_positions = SELECTOR_POS_BIT(RC_SWITCH_POS_LOW) |
+                                               SELECTOR_POS_BIT(RC_SWITCH_POS_MID) },
+        .speed_deg_s = JOINT_SPEED_DEG_S,
+        .start_deg   = 120.0f,
+        .joint       = JOINT_ELBOW_LIMITS,
+    },
+    [SERVO_WRIST_ROLL] = {
+        .source      = CONTROL_SOURCE_AXIS,
+        .axis        = { .selector = RC_SWITCH_SC, .axis = RC_AXIS_RIGHT_X,
+                         .selector_positions = SELECTOR_POS_BIT(RC_SWITCH_POS_LOW) |
+                                               SELECTOR_POS_BIT(RC_SWITCH_POS_HIGH) },
+        .speed_deg_s = JOINT_SPEED_DEG_S,
+        .start_deg   = 0.0f,
+        .joint       = JOINT_WRIST_ROLL_LIMITS,
+    },
+    [SERVO_WRIST_PITCH] = {
+        .source      = CONTROL_SOURCE_SWITCH_PAIR,
+        .switch_pair = { .increase = RC_SWITCH_SA, .decrease = RC_SWITCH_SD },
+        .speed_deg_s = JOINT_SPEED_DEG_S,
+        .start_deg   = 180.0f,
+        .joint       = JOINT_WRIST_PITCH_LIMITS,
+    },
+    [SERVO_GRIPPER] = {
+        .source      = CONTROL_SOURCE_KNOB,
+        .knob        = { .knob = RC_KNOB_S1 },
+        .speed_deg_s = JOINT_SPEED_DEG_S,
+        .start_deg   = 90.0f,
+        .joint       = JOINT_GRIPPER_LIMITS,
+    },
 };
 
 /* The whole servo pulse range, the same for every joint */
@@ -100,7 +173,7 @@ static const char *TAG = "control";
 static bool started = false;
 static control_task_ctx_t ctx;
 static float positions_deg[SERVO_COUNT];
-/* A joint moves only after its axis was seen at rest while selected */
+/* A velocity joint moves only after its input was seen at rest while selected */
 static bool armed[SERVO_COUNT];
 
 /* Copy of what was written to the servos, shared with other tasks under states_mutex */
@@ -179,18 +252,61 @@ static void disarm_all(void)
     }
 }
 
-static void update_joint(servo_id_t servo, const rc_input_t *input)
+static bool is_arm_unlocked(const rc_input_t *input)
 {
-    const joint_control_t *control = &controls[servo];
+    return (input->switches[ARM_LOCK_SWITCH] == ARM_UNLOCKED_POS);
+}
 
-    if (input->switches[control->selector] != control->selector_pos) {
+static void move_joint_by(servo_id_t servo, float delta_deg)
+{
+    float target_deg = positions_deg[servo] + delta_deg;
+    (void)joint_clamp_deg(active_joint(servo), target_deg, &positions_deg[servo]);
+    write_position(servo);
+}
+
+/* Both switches active cancel out, so the joint holds still */
+static float switch_pair_rate(const switch_pair_source_t *source, const rc_input_t *input)
+{
+    float rate = 0.0f;
+
+    if (input->switches[source->increase] == SWITCH_ACTIVE_POS) {
+        rate += 1.0f;
+    }
+
+    if (input->switches[source->decrease] == SWITCH_ACTIVE_POS) {
+        rate -= 1.0f;
+    }
+
+    return rate;
+}
+
+/* Writes the commanded rate (-1.0 to 1.0); returns false if the joint is not selected */
+static bool velocity_rate(const joint_control_t *control, const rc_input_t *input, float *rate)
+{
+    if (control->source == CONTROL_SOURCE_SWITCH_PAIR) {
+        *rate = switch_pair_rate(&control->switch_pair, input);
+        return true;
+    }
+
+    uint8_t position_bit = SELECTOR_POS_BIT(input->switches[control->axis.selector]);
+    if ((control->axis.selector_positions & position_bit) == 0U) {
+        return false;
+    }
+
+    *rate = input->axes[control->axis.axis];
+    return true;
+}
+
+static void update_velocity_joint(servo_id_t servo, const rc_input_t *input)
+{
+    float rate;
+    if (velocity_rate(&controls[servo], input, &rate) == false) {
         armed[servo] = false;
         return;
     }
 
     /* rc_input returns exactly 0 inside the dead zone */
-    float axis = input->axes[control->axis];
-    if (axis == 0.0f) {
+    if (rate == 0.0f) {
         armed[servo] = true;
         return;
     }
@@ -199,9 +315,34 @@ static void update_joint(servo_id_t servo, const rc_input_t *input)
         return;
     }
 
-    float target_deg = positions_deg[servo] + (axis * active_speed_deg_s(servo) * CONTROL_PERIOD_S);
-    (void)joint_clamp_deg(active_joint(servo), target_deg, &positions_deg[servo]);
-    write_position(servo);
+    move_joint_by(servo, rate * active_speed_deg_s(servo) * CONTROL_PERIOD_S);
+}
+
+/* Follows the knob at most at the joint speed, so a fast turn cannot make it jump */
+static void update_knob_joint(servo_id_t servo, const rc_input_t *input)
+{
+    const joint_config_t *joint = active_joint(servo);
+    float knob = input->knobs[controls[servo].knob.knob];
+
+    float target_deg = joint->min_deg + (((knob + 1.0f) / 2.0f) * (joint->max_deg - joint->min_deg));
+    float max_step_deg = active_speed_deg_s(servo) * CONTROL_PERIOD_S;
+    float step_deg = fminf(fmaxf(target_deg - positions_deg[servo], -max_step_deg), max_step_deg);
+
+    if (step_deg == 0.0f) {
+        return;
+    }
+
+    move_joint_by(servo, step_deg);
+}
+
+static void update_joint(servo_id_t servo, const rc_input_t *input)
+{
+    if (controls[servo].source == CONTROL_SOURCE_KNOB) {
+        update_knob_joint(servo, input);
+        return;
+    }
+
+    update_velocity_joint(servo, input);
 }
 
 static void control_task(void *arg)
@@ -219,6 +360,11 @@ static void control_task(void *arg)
 
         rc_input_t input;
         if (read_input(&input) == false) {
+            disarm_all();
+            continue;
+        }
+
+        if (is_arm_unlocked(&input) == false) {
             disarm_all();
             continue;
         }

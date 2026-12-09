@@ -21,8 +21,14 @@ typedef enum {
     RC_SWITCH_SB,
     RC_SWITCH_SC,
     RC_SWITCH_SD,
+    RC_SWITCH_SE,
     RC_SWITCH_COUNT,
 } rc_switch_t;
+
+typedef enum {
+    RC_KNOB_S1,
+    RC_KNOB_COUNT,
+} rc_knob_t;
 
 typedef enum {
     RC_SWITCH_POS_LOW,
@@ -33,6 +39,7 @@ typedef enum {
 typedef struct {
     float           axes[RC_AXIS_COUNT];     /* -1.0 to 1.0, exactly 0 inside the dead zone */
     rc_switch_pos_t switches[RC_SWITCH_COUNT];
+    float           knobs[RC_KNOB_COUNT];   /* -1.0 to 1.0, no dead zone */
 } rc_input_t;
 
 /* Two-position switches only report RC_SWITCH_POS_LOW or RC_SWITCH_POS_HIGH */

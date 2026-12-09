@@ -20,18 +20,28 @@ static const size_t axis_channels[RC_AXIS_COUNT] = {
     [RC_AXIS_LEFT_X]  = 3,
 };
 
-/* Index 4 (CH5) is reserved by ExpressLRS as the arm switch, so switches start at 5 */
+/* Index 4 (CH5): ExpressLRS sends it as a 2-position channel, which fits the 2-position SE */
 static const size_t switch_channels[RC_SWITCH_COUNT] = {
     [RC_SWITCH_SA] = 5,
     [RC_SWITCH_SB] = 6,
     [RC_SWITCH_SC] = 7,
     [RC_SWITCH_SD] = 8,
+    [RC_SWITCH_SE] = 4,
 };
+
+static const size_t knob_channels[RC_KNOB_COUNT] = {
+    [RC_KNOB_S1] = 9,
+};
+
+static float normalize_channel(uint16_t raw)
+{
+    float value = ((float)raw - (float)CRSF_CHANNEL_MID) / AXIS_HALF_RANGE;
+    return fminf(fmaxf(value, -1.0f), 1.0f);
+}
 
 static float normalize_axis(uint16_t raw)
 {
-    float value = ((float)raw - (float)CRSF_CHANNEL_MID) / AXIS_HALF_RANGE;
-    value = fminf(fmaxf(value, -1.0f), 1.0f);
+    float value = normalize_channel(raw);
 
     if (fabsf(value) < AXIS_DEAD_ZONE) {
         return 0.0f;
@@ -66,6 +76,11 @@ rc_input_err_t rc_input_decode(const crsf_channels_t *channels, rc_input_t *inpu
 
     for (rc_switch_t switch_i = 0; switch_i < RC_SWITCH_COUNT; switch_i++) {
         input->switches[switch_i] = decode_switch(channels->values[switch_channels[switch_i]]);
+    }
+
+    /* No dead zone: a knob stays wherever it is left, so it has no rest position to filter */
+    for (rc_knob_t knob_i = 0; knob_i < RC_KNOB_COUNT; knob_i++) {
+        input->knobs[knob_i] = normalize_channel(channels->values[knob_channels[knob_i]]);
     }
 
     return RC_INPUT_OK;

@@ -14,10 +14,11 @@ typedef struct {
 } control_joint_state_t;
 
 /*
- * Starts the periodic task that moves, for each stick, the joint selected by
- * its switch. The task first moves every servo to its start position, one at
- * a time. input_queue is the radio task's queue: it is only peeked, never
- * emptied. No joint moves while APP_EVENT_LINK_OK is clear in events.
+ * Starts the periodic task that moves the joints from the sticks, switches and
+ * knob. The task first moves every servo to its start position, one at a
+ * time. input_queue is the radio task's queue: it is only peeked, never
+ * emptied. No joint moves while APP_EVENT_LINK_OK is clear in events or while
+ * the SE switch is latched.
  * Returns ESP_ERR_INVALID_STATE if already started.
  */
 esp_err_t control_task_start(QueueHandle_t input_queue, EventGroupHandle_t events);
