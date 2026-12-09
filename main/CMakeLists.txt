@@ -6,4 +6,5 @@ idf_component_register(SRCS "main.c"
                        PRIV_REQUIRES bsp
                                      crsf
                                      joint
-                                     rc_input)
+                                     rc_input
+                                     nvs_flash)

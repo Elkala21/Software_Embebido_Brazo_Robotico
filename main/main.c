@@ -4,6 +4,7 @@
 #include "control_task.h"
 #include "monitor_task.h"
 #include "esp_err.h"
+#include "nvs_flash.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/queue.h"
 #include "freertos/event_groups.h"
@@ -12,8 +13,26 @@
 /* Length 1: xQueueOverwrite keeps only the newest input, never a backlog of old ones */
 #define INPUT_QUEUE_LENGTH          1
 
+/*
+ * A partition that is full or was written by a newer NVS version cannot be
+ * mounted; erasing it is the only recovery, at the cost of the stored data.
+ */
+static esp_err_t nvs_init(void)
+{
+    esp_err_t err = nvs_flash_init();
+    if ((err != ESP_ERR_NVS_NO_FREE_PAGES) && (err != ESP_ERR_NVS_NEW_VERSION_FOUND)) {
+        return err;
+    }
+
+    err = nvs_flash_erase();
+    if (err != ESP_OK) return err;
+
+    return nvs_flash_init();
+}
+
 void app_main(void)
 {
+    ESP_ERROR_CHECK(nvs_init());
     ESP_ERROR_CHECK(bsp_init());
 
     QueueHandle_t input_queue = xQueueCreate(INPUT_QUEUE_LENGTH, sizeof(rc_input_t));
