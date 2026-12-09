@@ -2,7 +2,11 @@
 #define RC_INPUT_H
 
 #include "crsf.h"
-#include "esp_err.h"
+
+typedef enum {
+    RC_INPUT_OK,
+    RC_INPUT_ERR_INVALID_ARG,
+} rc_input_err_t;
 
 typedef enum {
     RC_AXIS_LEFT_X,
@@ -32,6 +36,6 @@ typedef struct {
 } rc_input_t;
 
 /* Two-position switches only report RC_SWITCH_POS_LOW or RC_SWITCH_POS_HIGH */
-esp_err_t rc_input_decode(const crsf_channels_t *channels, rc_input_t *input);
+rc_input_err_t rc_input_decode(const crsf_channels_t *channels, rc_input_t *input);
 
 #endif /* RC_INPUT_H */

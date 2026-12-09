@@ -52,7 +52,7 @@ static bool process_bytes(crsf_parser_t *parser, const uint8_t *data, size_t len
     }
 
     rc_input_t input;
-    if (rc_input_decode(&channels, &input) != ESP_OK) {
+    if (rc_input_decode(&channels, &input) != RC_INPUT_OK) {
         return false;
     }
 

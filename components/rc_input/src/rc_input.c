@@ -1,6 +1,5 @@
 #include "rc_input.h"
 #include "crsf.h"
-#include "esp_err.h"
 #include <math.h>
 #include <stddef.h>
 #include <stdint.h>
@@ -55,10 +54,10 @@ static rc_switch_pos_t decode_switch(uint16_t raw)
     return RC_SWITCH_POS_MID;
 }
 
-esp_err_t rc_input_decode(const crsf_channels_t *channels, rc_input_t *input)
+rc_input_err_t rc_input_decode(const crsf_channels_t *channels, rc_input_t *input)
 {
     if ((channels == NULL) || (input == NULL)) {
-        return ESP_ERR_INVALID_ARG;
+        return RC_INPUT_ERR_INVALID_ARG;
     }
 
     for (rc_axis_t axis_i = 0; axis_i < RC_AXIS_COUNT; axis_i++) {
@@ -69,5 +68,5 @@ esp_err_t rc_input_decode(const crsf_channels_t *channels, rc_input_t *input)
         input->switches[switch_i] = decode_switch(channels->values[switch_channels[switch_i]]);
     }
 
-    return ESP_OK;
+    return RC_INPUT_OK;
 }
