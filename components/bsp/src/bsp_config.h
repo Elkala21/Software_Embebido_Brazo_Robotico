@@ -2,6 +2,7 @@
 #define BSP_CONFIG_H
 
 #include "driver/gpio.h"
+#include "driver/i2c_types.h"
 #include "driver/ledc.h"
 #include "driver/uart.h"
 
@@ -47,5 +48,21 @@
 #define BSP_RECEIVER_BAUD_RATE                  420000
 /* 256: the driver requires an RX buffer larger than the 128-byte hardware FIFO */
 #define BSP_RECEIVER_RX_BUFFER_SIZE             256
+
+/*
+ * GPIO21/22: the default I2C pins of the ESP32 DevKit, which I2C modules and
+ * their examples expect. Neither is a strapping pin.
+ */
+#define BSP_DISPLAY_I2C_PORT                    I2C_NUM_0
+#define BSP_DISPLAY_SDA_GPIO                    GPIO_NUM_21
+#define BSP_DISPLAY_SCL_GPIO                    GPIO_NUM_22
+/* 0x3C: 7-bit address of SSD1306 modules with the address pin (SA0) tied low, the usual wiring */
+#define BSP_DISPLAY_I2C_ADDRESS                 0x3C
+/* 400 kHz: I2C fast mode, the maximum the SSD1306 supports; a full frame takes ~25 ms */
+#define BSP_DISPLAY_I2C_FREQ_HZ                 400000
+/* 50 ms: twice the longest transfer, so only a hung bus times out */
+#define BSP_DISPLAY_I2C_TIMEOUT_MS              50
+/* 7: filters glitches shorter than 7 APB clock cycles, the value used by the ESP-IDF examples */
+#define BSP_DISPLAY_I2C_GLITCH_FILTER           7
 
 #endif /* BSP_CONFIG_H */
