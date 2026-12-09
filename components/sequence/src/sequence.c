@@ -1,0 +1,122 @@
+#include "sequence.h"
+#include <math.h>
+#include <stdbool.h>
+#include <stddef.h>
+#include <string.h>
+
+static bool angles_are_valid(const float angles_deg[SEQUENCE_JOINT_COUNT])
+{
+    for (size_t joint_i = 0; joint_i < SEQUENCE_JOINT_COUNT; joint_i++) {
+        if (isnan(angles_deg[joint_i]) != 0) {
+            return false;
+        }
+    }
+
+    return true;
+}
+
+static sequence_err_t find_forward(const sequence_t *sequence, size_t from, size_t *found)
+{
+    size_t start = 0;
+    if (from < SEQUENCE_MAX_STEPS) {
+        start = from + 1U;
+    }
+
+    for (size_t step_i = start; step_i < SEQUENCE_MAX_STEPS; step_i++) {
+        if (sequence->steps[step_i].used == true) {
+            *found = step_i;
+            return SEQUENCE_OK;
+        }
+    }
+
+    return SEQUENCE_ERR_EMPTY;
+}
+
+/* step_i counts one above the candidate, so the unsigned loop can stop at 0 */
+static sequence_err_t find_backward(const sequence_t *sequence, size_t from, size_t *found)
+{
+    for (size_t step_i = from; step_i > 0U; step_i--) {
+        if (sequence->steps[step_i - 1U].used == true) {
+            *found = step_i - 1U;
+            return SEQUENCE_OK;
+        }
+    }
+
+    return SEQUENCE_ERR_EMPTY;
+}
+
+sequence_err_t sequence_clear(sequence_t *sequence)
+{
+    if (sequence == NULL) {
+        return SEQUENCE_ERR_INVALID_ARG;
+    }
+
+    memset(sequence, 0, sizeof(*sequence));
+    return SEQUENCE_OK;
+}
+
+sequence_err_t sequence_set_step(sequence_t *sequence, size_t index, const float angles_deg[SEQUENCE_JOINT_COUNT])
+{
+    if ((sequence == NULL) || (angles_deg == NULL) || (index >= SEQUENCE_MAX_STEPS)) {
+        return SEQUENCE_ERR_INVALID_ARG;
+    }
+
+    if (angles_are_valid(angles_deg) == false) {
+        return SEQUENCE_ERR_INVALID_ARG;
+    }
+
+    memcpy(sequence->steps[index].angles_deg, angles_deg, sizeof(sequence->steps[index].angles_deg));
+    sequence->steps[index].used = true;
+    return SEQUENCE_OK;
+}
+
+sequence_err_t sequence_clear_step(sequence_t *sequence, size_t index)
+{
+    if ((sequence == NULL) || (index >= SEQUENCE_MAX_STEPS)) {
+        return SEQUENCE_ERR_INVALID_ARG;
+    }
+
+    memset(&sequence->steps[index], 0, sizeof(sequence->steps[index]));
+    return SEQUENCE_OK;
+}
+
+sequence_err_t sequence_get_step(const sequence_t *sequence, size_t index, float angles_deg[SEQUENCE_JOINT_COUNT])
+{
+    if ((sequence == NULL) || (angles_deg == NULL) || (index >= SEQUENCE_MAX_STEPS)) {
+        return SEQUENCE_ERR_INVALID_ARG;
+    }
+
+    if (sequence->steps[index].used == false) {
+        return SEQUENCE_ERR_EMPTY;
+    }
+
+    memcpy(angles_deg, sequence->steps[index].angles_deg, sizeof(sequence->steps[index].angles_deg));
+    return SEQUENCE_OK;
+}
+
+sequence_err_t sequence_copy_step(sequence_t *destination, const sequence_t *source, size_t index)
+{
+    if ((destination == NULL) || (source == NULL) || (index >= SEQUENCE_MAX_STEPS)) {
+        return SEQUENCE_ERR_INVALID_ARG;
+    }
+
+    destination->steps[index] = source->steps[index];
+    return SEQUENCE_OK;
+}
+
+sequence_err_t sequence_find_used(const sequence_t *sequence, size_t from, sequence_dir_t direction, size_t *found)
+{
+    if ((sequence == NULL) || (found == NULL) || (from > SEQUENCE_MAX_STEPS)) {
+        return SEQUENCE_ERR_INVALID_ARG;
+    }
+
+    if (direction == SEQUENCE_DIR_FORWARD) {
+        return find_forward(sequence, from, found);
+    }
+
+    if (direction == SEQUENCE_DIR_BACKWARD) {
+        return find_backward(sequence, from, found);
+    }
+
+    return SEQUENCE_ERR_INVALID_ARG;
+}
