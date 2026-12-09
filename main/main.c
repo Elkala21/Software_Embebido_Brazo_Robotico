@@ -1,6 +1,7 @@
 #include "bsp.h"
 #include "rc_input.h"
 #include "radio_task.h"
+#include "storage_task.h"
 #include "control_task.h"
 #include "monitor_task.h"
 #include "esp_err.h"
@@ -42,6 +43,7 @@ void app_main(void)
     }
 
     ESP_ERROR_CHECK(radio_task_start(input_queue, events));
+    ESP_ERROR_CHECK(storage_task_start());
     ESP_ERROR_CHECK(control_task_start(input_queue, events));
     ESP_ERROR_CHECK(monitor_task_start());
 }
