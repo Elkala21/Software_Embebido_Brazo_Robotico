@@ -98,11 +98,6 @@ static void finish_press(switch_gesture_t *detector, uint32_t now_ms, switch_ges
         return;
     }
 
-    if (chord == SWITCH_GESTURE_BOTH) {
-        report(event, SWITCH_GESTURE_EVENT_CLICK, SWITCH_GESTURE_BOTH);
-        return;
-    }
-
     if ((second_press == true) && (pending_click == chord)) {
         report(event, SWITCH_GESTURE_EVENT_DOUBLE_CLICK, chord);
         return;
