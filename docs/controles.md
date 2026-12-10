@@ -21,18 +21,18 @@ El switch **SE** elige el modo:
 
 Las posiciones 2ª y 3ª dejan un solo eje activo, para mover una articulación sin mover la otra por accidente.
 
-### Pitch de la muñeca: SA y SD
+### Pinza: SA y SD
 
-| SA | SD | Pitch |
+| SA | SD | Pinza |
 |---|---|---|
-| Presionado | Suelto | Sube |
-| Suelto | Presionado | Baja |
-| Los dos o ninguno | | Se queda quieto |
+| Presionado | Suelto | Aumenta su ángulo |
+| Suelto | Presionado | Disminuye su ángulo |
+| Los dos o ninguno | | Se queda quieta |
 
-### Pinza: rueda S1 (CH10)
+### Pitch de la muñeca: rueda S1 (CH10)
 
-La **posición de la rueda es la posición de la pinza**: en un extremo, cerrada; en el otro, abierta.
-Si la rueda se gira rápido, la pinza la sigue a su velocidad máxima, sin saltos.
+La **posición de la rueda es la posición del pitch**: cada extremo de la rueda corresponde a un límite del pitch.
+Si la rueda se gira rápido, la muñeca la sigue a su velocidad máxima, sin saltos.
 
 ### Cómo se mueve
 
