@@ -30,21 +30,25 @@
 #define CRC8_DVB_S2_POLY                    0xD5
 #define CRC8_MSB                            0x80
 
+/** @brief Checks if a byte is a valid CRSF sync byte. */
 static bool is_sync_byte(uint8_t byte)
 {
     return (byte == CRSF_ADDRESS_FLIGHT_CONTROLLER) || (byte == CRSF_ADDRESS_TRANSMITTER);
 }
 
+/** @brief Checks if length is valid buffer and CRSF sync size. */
 static bool is_valid_length(uint8_t length)
 {
     return (length >= CRSF_LENGTH_MIN) && (length <= CRSF_LENGTH_MAX);
 }
 
+/** @brief Calculates the total size of a frame based on its length byte and address. */
 static size_t frame_size(const crsf_parser_t *parser)
 {
     return (size_t)parser->frame[CRSF_LENGTH_INDEX] + CRSF_FRAME_OVERHEAD;
 }
 
+/** */
 static uint8_t crc8_shift(uint8_t crc)
 {
     if ((crc & CRC8_MSB) != 0) {

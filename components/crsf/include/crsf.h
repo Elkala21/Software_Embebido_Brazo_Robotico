@@ -20,11 +20,12 @@ typedef enum {
     CRSF_ERR_BAD_CRC,
 } crsf_err_t;
 
+/** @brief Represents the decoded state of the CRSF channels. */
 typedef struct {
     uint16_t values[CRSF_CHANNEL_COUNT];
 } crsf_channels_t;
 
-/* Owned by the caller; fields are private to crsf.c */
+/** @brief Represents the parser state for decoding CRSF frames. */
 typedef struct {
     uint8_t frame[CRSF_FRAME_MAX_SIZE];
     size_t  length;

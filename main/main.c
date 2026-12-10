@@ -12,7 +12,7 @@
 #include "freertos/event_groups.h"
 #include <stddef.h>
 
-/* Length 1: xQueueOverwrite keeps only the newest input, never a backlog of old ones */
+/* Size of input queue is kept at 1 to keep only the newest input, never a backlog of old ones */
 #define INPUT_QUEUE_LENGTH          1
 
 /*
@@ -23,9 +23,10 @@ static esp_err_t nvs_init(void)
 {
     esp_err_t err = nvs_flash_init();
     if ((err != ESP_ERR_NVS_NO_FREE_PAGES) && (err != ESP_ERR_NVS_NEW_VERSION_FOUND)) {
-        return err;
+        return err; // Error is not recoverable, partition is absent or damaged, return it;
     }
 
+    // NVS partition was truncated or a new NVS version was found, attempt erase, then try again
     err = nvs_flash_erase();
     if (err != ESP_OK) return err;
 
@@ -34,6 +35,7 @@ static esp_err_t nvs_init(void)
 
 void app_main(void)
 {
+    // Initialize NVS and the board support package (BSP) before starting tasks that require them.
     ESP_ERROR_CHECK(nvs_init());
     ESP_ERROR_CHECK(bsp_init());
 

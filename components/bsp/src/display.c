@@ -93,6 +93,7 @@ static uint8_t gpio_and_delay_callback(u8x8_t *u8x8, uint8_t msg, uint8_t arg_in
     return 1;
 }
 
+/** @brief Configures the I2C bus for display operation using the ESP-IDF I2C master driver u8g2 */
 static esp_err_t bus_configuration(void)
 {
     i2c_master_bus_config_t bus_cfg = {
@@ -105,7 +106,7 @@ static esp_err_t bus_configuration(void)
         .flags.enable_internal_pullup = true,
     };
 
-    esp_err_t err = i2c_new_master_bus(&bus_cfg, &bus);
+    esp_err_t err = i2c_new_master_bus(&bus_cfg, &bus); //i2c_master.c is essentially a library that implements a higher-level I2C master driver on top of the ESP-IDF I2C driver, which is used by u8g2.
     if (err != ESP_OK) return err;
 
     i2c_device_config_t device_cfg = {

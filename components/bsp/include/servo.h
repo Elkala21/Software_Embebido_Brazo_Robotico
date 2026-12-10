@@ -12,14 +12,15 @@
 #define SERVO_PULSE_MIN_US  500
 #define SERVO_PULSE_MAX_US  2500
 
+
 typedef enum {
-    SERVO_BASE,
-    SERVO_SHOULDER,
-    SERVO_ELBOW,
-    SERVO_WRIST_PITCH,
-    SERVO_WRIST_ROLL,
-    SERVO_GRIPPER,
-    SERVO_COUNT,
+    SERVO_BASE,                         ///< ID = 0
+    SERVO_SHOULDER,                     ///< ID = 1
+    SERVO_ELBOW,                        ///< ID = 2
+    SERVO_WRIST_PITCH,                  ///< ID = 3
+    SERVO_WRIST_ROLL,                   ///< ID = 4
+    SERVO_GRIPPER,                      ///< ID = 5
+    SERVO_COUNT,                        /** Total number of servos in the robotic arm, used for iteration and validation. */
 } servo_id_t;
 
 /*

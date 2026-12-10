@@ -19,12 +19,13 @@ typedef enum {
     SEQUENCE_DIR_BACKWARD,
 } sequence_dir_t;
 
+/** @brief Represents a single step in the sequence */
 typedef struct {
     bool    used;
     float   angles_deg[SEQUENCE_JOINT_COUNT];
 } sequence_step_t;
 
-/* Steps keep their index: deleting one leaves an empty slot that playback skips */
+/** @brief Represents the entire sequence */
 typedef struct {
     sequence_step_t steps[SEQUENCE_MAX_STEPS];
 } sequence_t;

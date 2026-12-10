@@ -25,6 +25,7 @@
 /* 500 ms: rides out short packet bursts lost at low ELRS rates, still stops the arm quickly */
 #define RADIO_LINK_TIMEOUT_MS       500
 
+/** @brief Context for the radio task */
 typedef struct {
     QueueHandle_t       input_queue;
     EventGroupHandle_t  events;
@@ -61,7 +62,7 @@ static bool process_bytes(crsf_parser_t *parser, const uint8_t *data, size_t len
     return true;
 }
 
-/* Logs only the transitions, so the monitor shows when the link changes */
+/** @brief Sets the link state and logs the transition which means that the link status has changed */
 static void set_link_state(bool link_ok)
 {
     bool was_ok = ((xEventGroupGetBits(ctx.events) & APP_EVENT_LINK_OK) != 0);
@@ -80,6 +81,7 @@ static void set_link_state(bool link_ok)
     ESP_LOGW(TAG, "Link lost");
 }
 
+/** @brief Main task function for handling radio communication */
 static void radio_task(void *arg)
 {
     (void)arg;
@@ -96,12 +98,14 @@ static void radio_task(void *arg)
 
         TickType_t now = xTaskGetTickCount();
 
+        // If a complete frame was received, update the last_frame timestamp and set the link state to OK
         if (process_bytes(&parser, buffer, received) == true) {
             last_frame = now;
             set_link_state(true);
             continue;
         }
 
+        // If no complete frame was received, check if the link has timed out
         if ((now - last_frame) >= pdMS_TO_TICKS(RADIO_LINK_TIMEOUT_MS)) {
             set_link_state(false);
         }

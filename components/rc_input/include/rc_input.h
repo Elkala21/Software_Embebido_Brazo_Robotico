@@ -36,12 +36,13 @@ typedef enum {
     RC_SWITCH_POS_HIGH,
 } rc_switch_pos_t;
 
+/** @brief Represents the decoded state of the RC input, with axes normalized to [-1.0, 1.0] and switches/knobs represented as enumerated values. */
 typedef struct {
-    float           axes[RC_AXIS_COUNT];     /* -1.0 to 1.0, exactly 0 inside the dead zone or
-                                                while the other axis of the stick dominates */
+    float           axes[RC_AXIS_COUNT];                            /* -1.0 to 1.0, exactly 0 inside the dead zone or
+                                                                    while the other axis of the stick dominates */
     rc_switch_pos_t switches[RC_SWITCH_COUNT];
-    float           knobs[RC_KNOB_COUNT];   /* -1.0 to 1.0, no dead zone */
-} rc_input_t;
+    float           knobs[RC_KNOB_COUNT];                           /* -1.0 to 1.0, no dead zone */
+} rc_input_t; 
 
 /* Two-position switches only report RC_SWITCH_POS_LOW or RC_SWITCH_POS_HIGH */
 rc_input_err_t rc_input_decode(const crsf_channels_t *channels, rc_input_t *input);

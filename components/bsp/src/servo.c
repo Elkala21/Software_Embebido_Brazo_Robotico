@@ -13,6 +13,7 @@ typedef struct {
 
 static bool initialized = false;
 
+/** @brief Array of servo channel configurations, indexed by servo_id_t */
 static const servo_channel_t channels[SERVO_COUNT] = {
     [SERVO_BASE]        = {.gpio = BSP_SERVO_BASE_GPIO,         .ledc_channel = BSP_SERVO_BASE_LEDC_CHANNEL},
     [SERVO_SHOULDER]    = {.gpio = BSP_SERVO_SHOULDER_GPIO,     .ledc_channel = BSP_SERVO_SHOULDER_LEDC_CHANNEL},
@@ -22,6 +23,10 @@ static const servo_channel_t channels[SERVO_COUNT] = {
     [SERVO_GRIPPER]     = {.gpio = BSP_SERVO_GRIPPER_GPIO,      .ledc_channel = BSP_SERVO_GRIPPER_LEDC_CHANNEL},
 };
 
+/** 
+ * @brief Configures the LEDC timer for servo control
+ * @return ESP_OK on success, or an error code on failure
+ */
 static esp_err_t timer_configuration(void)
 {
     ledc_timer_config_t timer_cfg = {
@@ -35,6 +40,11 @@ static esp_err_t timer_configuration(void)
     return ledc_timer_config(&timer_cfg);
 }
 
+/**
+ * @brief Configures a LEDC channel for servo control 
+ * @param servo_i The servo identifier 
+ * @return ESP_OK on success, or an error code on failure
+ */
 static esp_err_t channel_configuration(servo_id_t servo_i)
 {
     ledc_channel_config_t channel_cfg = {
@@ -50,7 +60,11 @@ static esp_err_t channel_configuration(servo_id_t servo_i)
     return ledc_channel_config(&channel_cfg);
 }
 
-/* Rounds to the nearest tick; widened to uint32_t because 2500 * 16384 overflows uint16_t */
+/** 
+ * @brief Converts a pulse width in microseconds to a duty cycle value
+ * @param pulse_us The pulse width in microseconds
+ * @return The duty cycle value
+ */
 static uint32_t pulse_to_duty(uint16_t pulse_us)
 {
     return (((uint32_t)pulse_us * BSP_SERVO_LEDC_TICKS_PER_PERIOD) + (BSP_SERVO_PERIOD_US / 2U))

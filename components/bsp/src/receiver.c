@@ -9,23 +9,24 @@
 
 static bool initialized = false;
 
+/** @brief Configures the UART for receiver operation */
 static esp_err_t uart_configuration(void)
 {
     uart_config_t cfg = {
         .baud_rate  = BSP_RECEIVER_BAUD_RATE,
-        .data_bits  = UART_DATA_8_BITS,
-        .parity     = UART_PARITY_DISABLE,
+        .data_bits  = UART_DATA_8_BITS,             //We receive 8 bits of data from the receiver, although channels are 11 bits, the receiver packs them into 8-bit bytes
+        .parity     = UART_PARITY_DISABLE,          // Disable parity, CRSF has a 8-bit payload and a CRC, so no parity is needed
         .stop_bits  = UART_STOP_BITS_1,
-        .flow_ctrl  = UART_HW_FLOWCTRL_DISABLE,
-        .source_clk = UART_SCLK_DEFAULT,
+        .flow_ctrl  = UART_HW_FLOWCTRL_DISABLE, 
+        .source_clk = UART_SCLK_DEFAULT, //
     };
 
     esp_err_t err = uart_param_config(BSP_RECEIVER_UART_NUM, &cfg);
     if (err != ESP_OK) return err;
 
-    /* RX only: the receiver telemetry input is not used */
+    //RX input in our devkit is connected to TX pin of the receiver, so we only need to configure the RX pin, the rest are not used
     err = uart_set_pin(BSP_RECEIVER_UART_NUM, UART_PIN_NO_CHANGE, BSP_RECEIVER_RX_GPIO,
-                       UART_PIN_NO_CHANGE, UART_PIN_NO_CHANGE);
+                       UART_PIN_NO_CHANGE, UART_PIN_NO_CHANGE);                             
     if (err != ESP_OK) return err;
 
     return uart_driver_install(BSP_RECEIVER_UART_NUM, BSP_RECEIVER_RX_BUFFER_SIZE, 0, 0, NULL, 0);
@@ -76,6 +77,7 @@ esp_err_t receiver_read(uint8_t *buffer, size_t size, size_t *received, uint32_t
 
     *received = 0;
 
+    // Wait for the first byte, then read the rest of the bytes already in the driver buffer without waiting
     int count = uart_read_bytes(BSP_RECEIVER_UART_NUM, buffer, 1, pdMS_TO_TICKS(timeout_ms));
     if (count < 0) {
         return ESP_FAIL;
@@ -89,6 +91,7 @@ esp_err_t receiver_read(uint8_t *buffer, size_t size, size_t *received, uint32_t
     esp_err_t err = read_buffered(&buffer[1], size - 1, &rest);
     if (err != ESP_OK) return err;
 
+    // The first byte was read successfully, so we have at least one byte
     *received = 1 + rest;
     return ESP_OK;
 }
