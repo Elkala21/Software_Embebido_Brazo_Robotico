@@ -14,12 +14,14 @@
  */
 #define AXIS_CROSS_DEAD_ZONE    0.3f
 
+/** @brief Enum for stick types */
 typedef enum {
     STICK_LEFT,
     STICK_RIGHT,
     STICK_COUNT,
 } stick_t;
 
+/** @brief Structure for stick axes configuration */
 typedef struct {
     rc_axis_t x;
     rc_axis_t y;
@@ -46,21 +48,33 @@ static const size_t switch_channels[RC_SWITCH_COUNT] = {
     [RC_SWITCH_SE] = 4,
 };
 
+/** @brief Array of knob channels */
 static const size_t knob_channels[RC_KNOB_COUNT] = {
     [RC_KNOB_S1] = 9,
 };
 
+/** @brief Array of stick axes configurations */
 static const stick_axes_t sticks[STICK_COUNT] = {
     [STICK_LEFT]  = { .x = RC_AXIS_LEFT_X,  .y = RC_AXIS_LEFT_Y },
     [STICK_RIGHT] = { .x = RC_AXIS_RIGHT_X, .y = RC_AXIS_RIGHT_Y },
 };
 
+/**
+ * @brief Normalizes the value of a channel based on its raw value
+ * @param raw The raw value of the channel
+ * @return The normalized value of the channel
+ */
 static float normalize_channel(uint16_t raw)
 {
     float value = ((float)raw - (float)CRSF_CHANNEL_MID) / AXIS_HALF_RANGE;
     return fminf(fmaxf(value, -1.0f), 1.0f);
 }
 
+/**
+ * @brief Normalizes the value of an axis based on its raw value
+ * @param raw The raw value of the axis
+ * @return The normalized value of the axis
+ */
 static float normalize_axis(uint16_t raw)
 {
     float value = normalize_channel(raw);
@@ -94,6 +108,11 @@ static void apply_cross_dead_zone(float axes[RC_AXIS_COUNT], const stick_axes_t 
     axes[stick->y] = remove_cross_axis(y, x);
 }
 
+/**
+ * @brief Decodes the position of a switch based on its raw value
+ * @param raw The raw value of the switch channel
+ * @return The decoded position of the switch
+ */
 static rc_switch_pos_t decode_switch(uint16_t raw)
 {
     if (raw < SWITCH_LOW_MAX) {

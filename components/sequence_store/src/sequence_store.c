@@ -9,7 +9,11 @@
 #define SEQUENCE_STORE_NAMESPACE    "arm"
 #define SEQUENCE_STORE_KEY          "sequence"
 
-/* Rebuilt through sequence_set_step so a corrupted step loads as empty instead of as NaN angles */
+/** 
+ * @brief Copy valid steps from a stored sequence to a sequence
+ * @param stored The stored sequence
+ * @param sequence The sequence to copy to
+ */
 static void copy_valid_steps(const sequence_t *stored, sequence_t *sequence)
 {
     for (size_t step_i = 0; step_i < SEQUENCE_MAX_STEPS; step_i++) {
@@ -21,7 +25,12 @@ static void copy_valid_steps(const sequence_t *stored, sequence_t *sequence)
     }
 }
 
-/* Reads the blob only if its size matches: a different size means another sequence_t layout */
+/** 
+ * @brief Read a blob from NVS
+ * @param handle The NVS handle
+ * @param stored The sequence to read into
+ * @return ESP_OK if successful, or an error code otherwise
+ */
 static esp_err_t read_blob(nvs_handle_t handle, sequence_t *stored)
 {
     size_t length = 0;

@@ -5,7 +5,7 @@
 #include <stdint.h>
 #include "esp_err.h"
 
-/* Safe to call more than once: returns ESP_OK if already initialized */
+/* Configures the receiver pin with 8-bit UART. Safe to call more than once: returns ESP_OK if already initialized */
 esp_err_t receiver_init(void);
 
 /*

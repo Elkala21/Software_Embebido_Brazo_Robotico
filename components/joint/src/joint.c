@@ -34,6 +34,8 @@ joint_err_t joint_deg_to_pulse_us(const joint_config_t *config, float deg, uint1
     joint_err_t err = joint_clamp_deg(config, deg, &clamped_deg);
     if (err != JOINT_OK) return err;
 
+    // The fraction of the range that the clamped degree represents
+    // relative to the configured minimum and maximum degrees.
     float fraction = (clamped_deg - config->min_deg) / (config->max_deg - config->min_deg);
     float pulse    = (float)config->pulse_at_min_us
                    + (fraction * ((float)config->pulse_at_max_us - (float)config->pulse_at_min_us));

@@ -24,6 +24,7 @@
 /* 500 ms: rides out short packet bursts lost at low ELRS rates, still stops the arm quickly */
 #define RADIO_LINK_TIMEOUT_MS       500
 
+/** @brief Context for the radio task */
 typedef struct {
     QueueHandle_t       input_queue;
     EventGroupHandle_t  events;
@@ -34,7 +35,13 @@ static const char *TAG = "radio";
 static bool started = false;
 static radio_task_ctx_t ctx;
 
-/* Feeds every byte to the parser; publishes only the newest frame of the batch */
+/**
+ * @brief Process received bytes and update the input queue if a complete frame is decoded
+ * @param parser The CRSF parser
+ * @param data The received bytes
+ * @param length The number of received bytes
+ * @return true if a complete frame was decoded and the input queue was updated, false otherwise
+ */
 static bool process_bytes(crsf_parser_t *parser, const uint8_t *data, size_t length)
 {
     crsf_channels_t channels = {0};
@@ -60,7 +67,10 @@ static bool process_bytes(crsf_parser_t *parser, const uint8_t *data, size_t len
     return true;
 }
 
-/* Logs only the transitions, so the monitor shows when the link changes */
+/** 
+ * @brief Sets the link state and logs the transition which means that the link status has changed
+ * @param link_ok The new link state
+ */
 static void set_link_state(bool link_ok)
 {
     bool was_ok = ((xEventGroupGetBits(ctx.events) & RADIO_TASK_EVENT_LINK_OK) != 0);
@@ -79,6 +89,10 @@ static void set_link_state(bool link_ok)
     ESP_LOGW(TAG, "Link lost");
 }
 
+/** 
+ * @brief Main task function for handling radio communication
+ * @param arg The task argument
+ */
 static void radio_task(void *arg)
 {
     (void)arg;
@@ -95,12 +109,14 @@ static void radio_task(void *arg)
 
         TickType_t now = xTaskGetTickCount();
 
+        // If a complete frame was received, update the last_frame timestamp and set the link state to OK
         if (process_bytes(&parser, buffer, received) == true) {
             last_frame = now;
             set_link_state(true);
             continue;
         }
 
+        // If no complete frame was received, check if the link has timed out
         if ((now - last_frame) >= pdMS_TO_TICKS(RADIO_LINK_TIMEOUT_MS)) {
             set_link_state(false);
         }

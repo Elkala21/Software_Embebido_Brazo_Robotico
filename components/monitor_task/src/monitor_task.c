@@ -33,6 +33,7 @@ static const char *const joint_names[SERVO_COUNT] = {
 
 static bool started = false;
 
+/** @brief Compares two arrays of joint states and returns true if any of them differ. */
 static bool states_differ(const control_joint_state_t *a, const control_joint_state_t *b)
 {
     for (servo_id_t servo_i = 0; servo_i < SERVO_COUNT; servo_i++) {
@@ -65,6 +66,7 @@ static void log_states(const control_joint_state_t *states)
     ESP_LOGI(TAG, "%s", line);
 }
 
+/** @brief The monitor task periodically queries the control task for the current joint states and logs them if they have changed since the last query. */
 static void monitor_task(void *arg)
 {
     (void)arg;
@@ -77,16 +79,16 @@ static void monitor_task(void *arg)
 
         control_joint_state_t current[SERVO_COUNT];
 
-        if (control_task_get_states(current) != ESP_OK) {
+        if (control_task_get_states(current) != ESP_OK) {   //Read the current joint states from the control task. If it fails, skip this iteration.
             continue;
         }
 
-        if (states_differ(current, last) == false) {
+        if (states_differ(current, last) == false) {        //If the current joint states are the same as the last logged states, skip this iteration.
             continue;
         }
 
-        log_states(current);
-        memcpy(last, current, sizeof(last));
+        log_states(current);                    //Log the current joint states.
+        memcpy(last, current, sizeof(last));    //Update the last logged states to the current states for the next iteration.
     }
 }
 
