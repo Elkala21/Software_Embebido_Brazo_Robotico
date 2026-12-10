@@ -1,5 +1,5 @@
 #include "control_task.h"
-#include "app_events.h"
+#include "radio_task.h"
 #include "rc_input.h"
 #include "servo.h"
 #include "joint.h"
@@ -296,7 +296,7 @@ static void move_to_start(void)
 
 static bool read_input(rc_input_t *input)
 {
-    if ((xEventGroupGetBits(ctx.events) & APP_EVENT_LINK_OK) == 0) {
+    if ((xEventGroupGetBits(ctx.events) & RADIO_TASK_EVENT_LINK_OK) == 0) {
         return false;
     }
 

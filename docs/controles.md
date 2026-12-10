@@ -116,4 +116,4 @@ Cada golpe mueve **un** paso. Para el siguiente golpe, el stick tiene que regres
 
 - Que "arriba" en SB y SC corresponda a LOW, y que SA y SD presionados envíen HIGH.
 - Que S1 esté asignada a CH10 en los mixers del modelo en EdgeTX, con **Switch Mode = Wide** en ExpressLRS para que la rueda tenga resolución fina.
-- El sentido de giro de cada articulación. Si alguna gira al revés, se corrige en `main/control_task.c`.
+- El sentido de giro de cada articulación. Si alguna gira al revés, se corrige en `components/control_task/src/control_task.c`.

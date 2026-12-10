@@ -1,5 +1,4 @@
 #include "radio_task.h"
-#include "app_events.h"
 #include "receiver.h"
 #include "crsf.h"
 #include "rc_input.h"
@@ -64,19 +63,19 @@ static bool process_bytes(crsf_parser_t *parser, const uint8_t *data, size_t len
 /* Logs only the transitions, so the monitor shows when the link changes */
 static void set_link_state(bool link_ok)
 {
-    bool was_ok = ((xEventGroupGetBits(ctx.events) & APP_EVENT_LINK_OK) != 0);
+    bool was_ok = ((xEventGroupGetBits(ctx.events) & RADIO_TASK_EVENT_LINK_OK) != 0);
 
     if (link_ok == was_ok) {
         return;
     }
 
     if (link_ok == true) {
-        (void)xEventGroupSetBits(ctx.events, APP_EVENT_LINK_OK);
+        (void)xEventGroupSetBits(ctx.events, RADIO_TASK_EVENT_LINK_OK);
         ESP_LOGI(TAG, "Link up");
         return;
     }
 
-    (void)xEventGroupClearBits(ctx.events, APP_EVENT_LINK_OK);
+    (void)xEventGroupClearBits(ctx.events, RADIO_TASK_EVENT_LINK_OK);
     ESP_LOGW(TAG, "Link lost");
 }
 

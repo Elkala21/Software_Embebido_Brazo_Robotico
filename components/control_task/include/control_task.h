@@ -36,8 +36,9 @@ typedef struct {
  * Starts the periodic task that moves the joints from the sticks, switches and
  * knob. The task first moves every servo to its start position, one at a
  * time. input_queue is the radio task's queue: it is only peeked, never
- * emptied. No joint moves while APP_EVENT_LINK_OK is clear in events. With the
- * SE switch latched, the sticks and SA/SD edit and run the recorded sequence.
+ * emptied. No joint moves while RADIO_TASK_EVENT_LINK_OK is clear in events.
+ * With the SE switch latched, the sticks and SA/SD edit and run the recorded
+ * sequence.
  * Requires the storage task to be started first.
  * Returns ESP_ERR_INVALID_STATE if already started.
  */
