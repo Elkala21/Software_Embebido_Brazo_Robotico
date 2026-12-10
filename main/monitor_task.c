@@ -76,6 +76,7 @@ static void monitor_task(void *arg)
         (void)xTaskDelayUntil(&last_wake, pdMS_TO_TICKS(MONITOR_PERIOD_MS));
 
         control_joint_state_t current[SERVO_COUNT];
+
         if (control_task_get_states(current) != ESP_OK) {
             continue;
         }

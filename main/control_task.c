@@ -257,6 +257,7 @@ static float active_speed_deg_s(servo_id_t servo)
 static void write_position(servo_id_t servo)
 {
     uint16_t pulse_us;
+
     if (joint_deg_to_pulse_us(active_joint(servo), positions_deg[servo], &pulse_us) != JOINT_OK) {
         return;
     }
@@ -345,6 +346,7 @@ static bool velocity_rate(const joint_control_t *control, const rc_input_t *inpu
     }
 
     uint8_t position_bit = SELECTOR_POS_BIT(input->switches[control->axis.selector]);
+
     if ((control->axis.selector_positions & position_bit) == 0U) {
         return false;
     }
@@ -356,6 +358,7 @@ static bool velocity_rate(const joint_control_t *control, const rc_input_t *inpu
 static void update_velocity_joint(servo_id_t servo, const rc_input_t *input)
 {
     float rate;
+
     if (velocity_rate(&controls[servo], input, &rate) == false) {
         armed[servo] = false;
         return;
@@ -404,6 +407,7 @@ static void update_joint(servo_id_t servo, const rc_input_t *input)
 static void log_step(const step_selector_t *selector, const sequence_t *sequence)
 {
     const char *content = "empty";
+
     if (sequence->steps[selector->index].used == true) {
         content = "used";
     }
@@ -505,6 +509,7 @@ static void end_run(void)
 static void start_routine(void)
 {
     size_t first;
+
     if (sequence_find_used(&local_sequence, routine.last_reached, routine.direction, &first) != SEQUENCE_OK) {
         ESP_LOGW(TAG, "No local step to run");
         end_run();
@@ -544,6 +549,7 @@ static bool move_towards(const float target_deg[SERVO_COUNT])
     }
 
     float fraction = 1.0f;
+
     if (time_s > CONTROL_PERIOD_S) {
         fraction = CONTROL_PERIOD_S / time_s;
     }
@@ -558,6 +564,7 @@ static bool move_towards(const float target_deg[SERVO_COUNT])
 static void update_routine(void)
 {
     float target_deg[SEQUENCE_JOINT_COUNT];
+
     if (sequence_get_step(&local_sequence, routine.target, target_deg) != SEQUENCE_OK) {
         end_run();
         return;
@@ -568,6 +575,7 @@ static void update_routine(void)
     }
 
     routine.last_reached = routine.target;
+
     if (sequence_find_used(&local_sequence, routine.target, routine.direction, &routine.target) == SEQUENCE_OK) {
         return;
     }
@@ -725,6 +733,7 @@ static void control_task(void *arg)
         uptime_ms += CONTROL_PERIOD_MS;
 
         rc_input_t input;
+
         if (read_input(&input) == false) {
             disarm_all();
             pause_routine();

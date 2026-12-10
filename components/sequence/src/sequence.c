@@ -18,6 +18,7 @@ static bool angles_are_valid(const float angles_deg[SEQUENCE_JOINT_COUNT])
 static sequence_err_t find_forward(const sequence_t *sequence, size_t from, size_t *found)
 {
     size_t start = 0;
+
     if (from < SEQUENCE_MAX_STEPS) {
         start = from + 1U;
     }

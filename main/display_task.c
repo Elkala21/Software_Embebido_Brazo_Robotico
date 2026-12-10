@@ -118,6 +118,7 @@ static void build_frame(frame_t *frame, const control_status_t *status, const co
 static void report_result(esp_err_t err, bool *display_ok)
 {
     bool ok = (err == ESP_OK);
+
     if (ok == *display_ok) {
         return;
     }
@@ -156,6 +157,7 @@ static void display_task(void *arg)
 
         control_status_t status;
         control_joint_state_t states[SERVO_COUNT];
+
         if ((control_task_get_status(&status) != ESP_OK) || (control_task_get_states(states) != ESP_OK)) {
             continue;
         }

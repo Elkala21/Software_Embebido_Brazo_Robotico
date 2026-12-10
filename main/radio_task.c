@@ -52,6 +52,7 @@ static bool process_bytes(crsf_parser_t *parser, const uint8_t *data, size_t len
     }
 
     rc_input_t input;
+
     if (rc_input_decode(&channels, &input) != RC_INPUT_OK) {
         return false;
     }
@@ -64,6 +65,7 @@ static bool process_bytes(crsf_parser_t *parser, const uint8_t *data, size_t len
 static void set_link_state(bool link_ok)
 {
     bool was_ok = ((xEventGroupGetBits(ctx.events) & APP_EVENT_LINK_OK) != 0);
+
     if (link_ok == was_ok) {
         return;
     }

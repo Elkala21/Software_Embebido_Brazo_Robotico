@@ -96,6 +96,7 @@ static crsf_err_t process_frame(const uint8_t *frame, crsf_channels_t *channels,
 
     /* The CRC covers type and payload: everything between the length byte and the CRC */
     uint8_t crc = crc8_dvb_s2(&frame[CRSF_TYPE_INDEX], (size_t)length - 1U);
+
     if (crc != frame[crc_index]) {
         return CRSF_ERR_BAD_CRC;
     }
