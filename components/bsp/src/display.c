@@ -29,6 +29,10 @@ static size_t transfer_length = 0;
 /* First error of the current frame; u8g2 callbacks cannot return an esp_err_t */
 static esp_err_t frame_err = ESP_OK;
 
+/** 
+ * @brief Records the first error of the current frame
+ * @param err The error to record
+ */
 static void record_error(esp_err_t err)
 {
     if (frame_err == ESP_OK) {
@@ -36,6 +40,12 @@ static void record_error(esp_err_t err)
     }
 }
 
+/** 
+ * @brief Appends bytes to the transfer buffer
+ * @param data The data to append
+ * @param length The number of bytes to append
+ * @return 1 if successful, 0 otherwise
+ */
 static uint8_t append_bytes(const uint8_t *data, size_t length)
 {
     if (length > (sizeof(transfer) - transfer_length)) {
@@ -48,6 +58,10 @@ static uint8_t append_bytes(const uint8_t *data, size_t length)
     return 1;
 }
 
+/** 
+ * @brief Sends the current transfer buffer through the I2C master driver
+ * @return 1 if successful, 0 otherwise
+ */
 static uint8_t send_transfer(void)
 {
     esp_err_t err = i2c_master_transmit(device, transfer, transfer_length, BSP_DISPLAY_I2C_TIMEOUT_MS);
@@ -59,7 +73,14 @@ static uint8_t send_transfer(void)
     return 1;
 }
 
-/* u8g2 byte callback: collects each transfer and sends it through the ESP-IDF I2C master driver */
+/** 
+ * @brief u8g2 byte callback for handling I2C transfers
+ * @param u8x8 The u8g2 instance
+ * @param msg The message to handle
+ * @param arg_int The integer argument
+ * @param arg_ptr The pointer argument
+ * @return 1 if successful, 0 otherwise
+ */
 static uint8_t byte_callback(u8x8_t *u8x8, uint8_t msg, uint8_t arg_int, void *arg_ptr)
 {
     (void)u8x8;
@@ -80,7 +101,14 @@ static uint8_t byte_callback(u8x8_t *u8x8, uint8_t msg, uint8_t arg_int, void *a
     }
 }
 
-/* u8g2 GPIO and delay callback: I2C needs no GPIO control, only the delays */
+/** 
+ * @brief u8g2 GPIO and delay callback: I2C needs no GPIO control, only the delays
+ * @param u8x8 The u8g2 instance
+ * @param msg The message to handle
+ * @param arg_int The integer argument
+ * @param arg_ptr The pointer argument
+ * @return 1 if successful, 0 otherwise
+ */
 static uint8_t gpio_and_delay_callback(u8x8_t *u8x8, uint8_t msg, uint8_t arg_int, void *arg_ptr)
 {
     (void)u8x8;

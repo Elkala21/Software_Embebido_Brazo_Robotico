@@ -25,6 +25,9 @@ static SemaphoreHandle_t pending_mutex = NULL;
 /* Copy taken by the storage task, so the mutex is not held during the flash write */
 static sequence_t to_save;
 
+/** 
+ * @brief Main task for handling storage updates 
+ */
 static void storage_task(void *arg)
 {
     (void)arg;

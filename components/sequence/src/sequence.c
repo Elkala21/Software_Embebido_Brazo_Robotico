@@ -4,6 +4,7 @@
 #include <stddef.h>
 #include <string.h>
 
+/** @brief Check if all angles are valid (not NaN) */
 static bool angles_are_valid(const float angles_deg[SEQUENCE_JOINT_COUNT])
 {
     for (size_t joint_i = 0; joint_i < SEQUENCE_JOINT_COUNT; joint_i++) {
@@ -15,6 +16,7 @@ static bool angles_are_valid(const float angles_deg[SEQUENCE_JOINT_COUNT])
     return true;
 }
 
+/** @brief Find the next used step in the forward direction */
 static sequence_err_t find_forward(const sequence_t *sequence, size_t from, size_t *found)
 {
     size_t start = 0;

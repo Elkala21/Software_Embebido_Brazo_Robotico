@@ -10,11 +10,13 @@
 #include <stddef.h>
 #include <stdint.h>
 
+/** @brief Structure to hold the angle_deg and pulse_us state of a control joint. */
 typedef struct {
     float       angle_deg;
     uint16_t    pulse_us;
 } control_joint_state_t;
 
+/** @brief Enum to represent the different control modes. */
 typedef enum {
     CONTROL_MODE_NO_LINK,
     CONTROL_MODE_MANUAL,
@@ -22,12 +24,13 @@ typedef enum {
     CONTROL_MODE_ROUTINE,
 } control_mode_t;
 
+/** @brief Structure to hold the status information of the control task. */
 typedef struct {
-    control_mode_t  mode;
-    size_t          local_index;
-    bool            local_used;
-    size_t          nvs_index;
-    bool            nvs_used;
+    control_mode_t  mode;               /* current control mode among: CONTROL_MODE_NO_LINK, CONTROL_MODE_MANUAL, CONTROL_MODE_PROGRAMMING, CONTROL_MODE_ROUTINE */
+    size_t          local_index;        /* index of the local entry */
+    bool            local_used;         /* indicates if the local entry is used */
+    size_t          nvs_index;          /* index of the NVS entry */
+    bool            nvs_used;           /* indicates if the NVS entry is used */
     bool            routine_forward;    /* direction of the running routine, or of the next run */
     bool            routine_looping;    /* the running routine goes back and forth until stopped */
 } control_status_t;

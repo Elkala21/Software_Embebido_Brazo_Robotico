@@ -30,25 +30,41 @@
 #define CRC8_DVB_S2_POLY                    0xD5
 #define CRC8_MSB                            0x80
 
-/** @brief Checks if a byte is a valid CRSF sync byte. */
+/** 
+ * @brief Checks if a byte is a valid CRSF sync byte. 
+ * @param byte The byte to check
+ * @return true if the byte is a valid sync byte, false otherwise
+ */
 static bool is_sync_byte(uint8_t byte)
 {
     return (byte == CRSF_ADDRESS_FLIGHT_CONTROLLER) || (byte == CRSF_ADDRESS_TRANSMITTER);
 }
 
-/** @brief Checks if length is valid buffer and CRSF sync size. */
+/** 
+ * @brief Checks if length is valid buffer and CRSF sync size.
+ * @param length The length to check
+ * @return true if the length is valid, false otherwise
+ */
 static bool is_valid_length(uint8_t length)
 {
     return (length >= CRSF_LENGTH_MIN) && (length <= CRSF_LENGTH_MAX);
 }
 
-/** @brief Calculates the total size of a frame based on its length byte and address. */
+/** 
+ * @brief Calculates the total size of a frame based on its length byte and address.
+ * @param parser The CRSF parser instance
+ * @return The total size of the frame
+ */
 static size_t frame_size(const crsf_parser_t *parser)
 {
     return (size_t)parser->frame[CRSF_LENGTH_INDEX] + CRSF_FRAME_OVERHEAD;
 }
 
-/** */
+/** 
+ * @brief Shifts a CRC-8 value and applies the polynomial if necessary.
+ * @param crc The CRC-8 value to shift
+ * @return The shifted CRC-8 value
+ */
 static uint8_t crc8_shift(uint8_t crc)
 {
     if ((crc & CRC8_MSB) != 0) {
@@ -58,7 +74,12 @@ static uint8_t crc8_shift(uint8_t crc)
     return (uint8_t)(crc << 1);
 }
 
-/* Bitwise instead of a 256-byte table: one 26-byte frame every few ms is cheap */
+/**
+ * @brief Calculates the CRC-8/DVB-S2 of a data buffer.
+ * @param data The data buffer
+ * @param length The length of the data buffer
+ * @return The calculated CRC-8 value
+ */
 static uint8_t crc8_dvb_s2(const uint8_t *data, size_t length)
 {
     uint8_t crc = 0;
@@ -73,7 +94,11 @@ static uint8_t crc8_dvb_s2(const uint8_t *data, size_t length)
     return crc;
 }
 
-/* Channels are packed LSB first: each one takes the next 11 bits of the payload */
+/** 
+ * @brief Unpacks the CRSF channel values from a payload buffer.
+ * @param payload The payload buffer
+ * @param channels The CRSF channels structure to populate
+ */
 static void unpack_channels(const uint8_t *payload, crsf_channels_t *channels)
 {
     uint32_t bits      = 0;
@@ -93,6 +118,13 @@ static void unpack_channels(const uint8_t *payload, crsf_channels_t *channels)
     }
 }
 
+/** 
+ * @brief Processes a complete CRSF frame.
+ * @param frame The CRSF frame to process
+ * @param channels The CRSF channels structure to populate
+ * @param ready A pointer to a boolean indicating if the frame is ready
+ * @return The error code of the operation
+ */
 static crsf_err_t process_frame(const uint8_t *frame, crsf_channels_t *channels, bool *ready)
 {
     uint8_t length    = frame[CRSF_LENGTH_INDEX];

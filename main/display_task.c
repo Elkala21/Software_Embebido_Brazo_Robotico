@@ -22,6 +22,7 @@
 #define DISPLAY_LINE_SIZE           (DISPLAY_LINE_CHARS + 1)
 #define JOINTS_PER_LINE             3
 
+/** @brief Types of display lines */
 typedef enum {
     LINE_MODE,
     LINE_LOCAL_STEP,
@@ -31,10 +32,12 @@ typedef enum {
     LINE_JOINTS_SECOND,
 } display_line_t;
 
+/** @brief Structure for a display frame */
 typedef struct {
     char text[DISPLAY_LINE_COUNT][DISPLAY_LINE_SIZE];
 } frame_t;
 
+/** @brief Array of mode names */
 static const char *const mode_names[] = {
     [CONTROL_MODE_NO_LINK]     = "NO LINK",
     [CONTROL_MODE_MANUAL]      = "MANUAL",
@@ -42,6 +45,7 @@ static const char *const mode_names[] = {
     [CONTROL_MODE_ROUTINE]     = "ROUTINE",
 };
 
+/** @brief Array of joint letters */
 static const char joint_letters[SERVO_COUNT] = {
     [SERVO_BASE]        = 'B',
     [SERVO_SHOULDER]    = 'S',
@@ -51,10 +55,13 @@ static const char joint_letters[SERVO_COUNT] = {
     [SERVO_GRIPPER]     = 'G',
 };
 
+/** @brief Tag for logging */
 static const char *TAG = "display";
 
+/** @brief Flag indicating if the display task has started */
 static bool started = false;
 
+/** @brief Get the content string for a step based on its usage */
 static const char *step_content(bool used)
 {
     if (used == true) {
@@ -64,6 +71,7 @@ static const char *step_content(bool used)
     return "empty";
 }
 
+/** @brief Get the direction string for the routine */
 static const char *routine_direction(bool forward)
 {
     if (forward == true) {
@@ -73,6 +81,7 @@ static const char *routine_direction(bool forward)
     return "backward";
 }
 
+/** @brief Get the label for the routine */
 static const char *routine_label(const control_status_t *status)
 {
     if (status->mode != CONTROL_MODE_ROUTINE) {
@@ -86,7 +95,7 @@ static const char *routine_label(const control_status_t *status)
     return "Running";
 }
 
-/* Three joints per line as letter and whole degrees, e.g. "B 90 S 30 E120" */
+/** @brief Format the joint positions for display */
 static void format_joints(char *line, const control_joint_state_t *states, servo_id_t first)
 {
     size_t length = 0;
@@ -103,6 +112,7 @@ static void format_joints(char *line, const control_joint_state_t *states, servo
     }
 }
 
+/** @brief Build a display frame */
 static void build_frame(frame_t *frame, const control_status_t *status, const control_joint_state_t *states)
 {
     memset(frame, 0, sizeof(*frame));
@@ -137,6 +147,11 @@ static void report_result(esp_err_t err, bool *display_ok)
     ESP_LOGW(TAG, "Display not responding: %s", esp_err_to_name(err));
 }
 
+/** 
+ * @brief Show a display frame
+ * @param frame The frame to show
+ * @return ESP_OK if successful, or an error code otherwise
+ */
 static esp_err_t show_frame(const frame_t *frame)
 {
     const char *lines[DISPLAY_LINE_COUNT];
@@ -147,6 +162,9 @@ static esp_err_t show_frame(const frame_t *frame)
     return display_write_lines(lines);
 }
 
+/** 
+ * @brief Main task for handling display updates 
+ */
 static void display_task(void *arg)
 {
     (void)arg;

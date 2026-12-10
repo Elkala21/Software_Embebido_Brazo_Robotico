@@ -33,10 +33,13 @@ typedef struct {
 
 crsf_err_t crsf_parser_init(crsf_parser_t *parser);
 
-/*
- * Feeds one received byte. When it completes a valid RC channels frame, writes
- * the 16 channels to *channels and sets *ready to true; otherwise *channels is
- * left untouched. Returns CRSF_ERR_BAD_CRC when a complete frame was discarded.
+/**
+ * @brief Feeds one received byte to the parser.
+ * @param parser The CRSF parser instance
+ * @param byte The byte to feed
+ * @param channels The CRSF channels structure to populate
+ * @param ready A pointer to a boolean indicating if the frame is ready
+ * @return The error code of the operation
  */
 crsf_err_t crsf_parser_feed(crsf_parser_t *parser, uint8_t byte, crsf_channels_t *channels, bool *ready);
 

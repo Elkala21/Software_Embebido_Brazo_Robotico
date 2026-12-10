@@ -92,27 +92,42 @@
 
 #define SELECTOR_POS_BIT(pos)       ((uint8_t)(1U << (pos)))
 
+/**
+ * @brief Enumerate the available control sources
+ */
 typedef enum {
     CONTROL_SOURCE_AXIS,            /* velocity from one stick axis, gated by a selector switch */
     CONTROL_SOURCE_SWITCH_PAIR,     /* fixed velocity while one of two switches is active */
     CONTROL_SOURCE_KNOB,            /* knob position is the joint position */
 } control_source_t;
 
+/**
+ * @brief Enumerate the available control modes
+ */
 typedef struct {
     rc_switch_t     selector;
     uint8_t         selector_positions;     /* SELECTOR_POS_BIT of every enabling position */
     rc_axis_t       axis;
 } axis_source_t;
 
+/**
+ * @brief Structure for switch pair control source
+ */
 typedef struct {
     rc_switch_t     increase;
     rc_switch_t     decrease;
 } switch_pair_source_t;
 
+/**
+ * @brief Structure for knob control source
+ */
 typedef struct {
     rc_knob_t       knob;
 } knob_source_t;
 
+/**
+ * @brief Structure for joint control
+ */
 typedef struct {
     control_source_t source;
     union {
@@ -125,18 +140,26 @@ typedef struct {
     joint_config_t  joint;
 } joint_control_t;
 
+/**
+ * @brief Structure for the control task context
+ */
 typedef struct {
     QueueHandle_t       input_queue;
     EventGroupHandle_t  events;
 } control_task_ctx_t;
 
-/* Index chosen with one stick: one step per flick, the stick must return to rest between flicks */
+/**
+ * @brief Structure for step selection
+ */
 typedef struct {
     const char      *name;
     size_t          index;
     bool            flick_armed;
 } step_selector_t;
 
+/**
+ * @brief Structure for routine control
+ */
 typedef struct {
     bool            running;
     bool            looping;        /* runs back and forth until stopped */
@@ -237,6 +260,11 @@ static control_joint_state_t states[SERVO_COUNT];
 static control_status_t status;
 static SemaphoreHandle_t states_mutex = NULL;
 
+/**
+ * @brief Get the active joint configuration for a given servo
+ * @param servo The servo ID
+ * @return Pointer to the active joint configuration
+ */
 static const joint_config_t *active_joint(servo_id_t servo)
 {
     if (CHARACTERIZATION_ENABLED == true) {
@@ -246,6 +274,11 @@ static const joint_config_t *active_joint(servo_id_t servo)
     return &controls[servo].joint;
 }
 
+/**
+ * @brief Get the active speed for a given servo
+ * @param servo The servo ID
+ * @return The active speed in degrees per second
+ */
 static float active_speed_deg_s(servo_id_t servo)
 {
     if (CHARACTERIZATION_ENABLED == true) {
@@ -255,6 +288,10 @@ static float active_speed_deg_s(servo_id_t servo)
     return controls[servo].speed_deg_s;
 }
 
+/**
+ * @brief Write the position of a servo
+ * @param servo The servo ID
+ */
 static void write_position(servo_id_t servo)
 {
     uint16_t pulse_us;
@@ -274,7 +311,11 @@ static void write_position(servo_id_t servo)
     (void)xSemaphoreGive(states_mutex);
 }
 
-/* Characterization starts at the middle of the full range: the real limits are still unknown */
+/**
+ * @brief Get the starting position for a given servo
+ * @param servo The servo ID
+ * @return The starting position in degrees
+ */
 static float start_position_deg(servo_id_t servo)
 {
     if (CHARACTERIZATION_ENABLED == true) {
@@ -284,6 +325,9 @@ static float start_position_deg(servo_id_t servo)
     return controls[servo].start_deg;
 }
 
+/**
+ * @brief Move all joints to their starting positions
+ */
 static void move_to_start(void)
 {
     for (servo_id_t servo_i = 0; servo_i < SERVO_COUNT; servo_i++) {
@@ -294,6 +338,11 @@ static void move_to_start(void)
     }
 }
 
+/**
+ * @brief Read the latest RC input
+ * @param input Pointer to the RC input structure
+ * @return true if input is available, false otherwise
+ */
 static bool read_input(rc_input_t *input)
 {
     if ((xEventGroupGetBits(ctx.events) & APP_EVENT_LINK_OK) == 0) {
@@ -303,6 +352,9 @@ static bool read_input(rc_input_t *input)
     return (xQueuePeek(ctx.input_queue, input, 0) == pdTRUE);
 }
 
+/**
+ * @brief Disarm all servos
+ */
 static void disarm_all(void)
 {
     for (servo_id_t servo_i = 0; servo_i < SERVO_COUNT; servo_i++) {
@@ -310,11 +362,21 @@ static void disarm_all(void)
     }
 }
 
+/**
+ * @brief Check if the system is in manual mode
+ * @param input The RC input structure
+ * @return true if in manual mode, false otherwise
+ */
 static bool is_manual_mode(const rc_input_t *input)
 {
     return (input->switches[MODE_SWITCH] == MANUAL_MODE_POS);
 }
 
+/** 
+ * @brief Move a joint by a specified amount 
+ * @param servo The ID of the servo to move
+ * @param delta_deg The amount in degrees to move the joint
+*/
 static void move_joint_by(servo_id_t servo, float delta_deg)
 {
     float target_deg = positions_deg[servo] + delta_deg;
@@ -322,7 +384,12 @@ static void move_joint_by(servo_id_t servo, float delta_deg)
     write_position(servo);
 }
 
-/* Both switches active cancel out, so the joint holds still */
+/** 
+ * @brief Calculate the rate based on a switch pair
+ * @param source The switch pair source
+ * @param input The RC input
+ * @return The calculated rate
+ */
 static float switch_pair_rate(const switch_pair_source_t *source, const rc_input_t *input)
 {
     float rate = 0.0f;
@@ -338,7 +405,13 @@ static float switch_pair_rate(const switch_pair_source_t *source, const rc_input
     return rate;
 }
 
-/* Writes the commanded rate (-1.0 to 1.0); returns false if the joint is not selected */
+/** 
+ * @brief Calculate the velocity rate for a joint
+ * @param control The joint control configuration
+ * @param input The RC input
+ * @param rate The calculated rate
+ * @return true if the joint is selected, false otherwise
+ */
 static bool velocity_rate(const joint_control_t *control, const rc_input_t *input, float *rate)
 {
     if (control->source == CONTROL_SOURCE_SWITCH_PAIR) {
@@ -356,6 +429,11 @@ static bool velocity_rate(const joint_control_t *control, const rc_input_t *inpu
     return true;
 }
 
+/**
+ * @brief Update the position of a joint based on its velocity control
+ * @param servo The ID of the servo to update
+ * @param input The RC input
+ */
 static void update_velocity_joint(servo_id_t servo, const rc_input_t *input)
 {
     float rate;
@@ -378,7 +456,11 @@ static void update_velocity_joint(servo_id_t servo, const rc_input_t *input)
     move_joint_by(servo, rate * active_speed_deg_s(servo) * CONTROL_PERIOD_S);
 }
 
-/* Follows the knob at most at the joint speed, so a fast turn cannot make it jump */
+/** 
+ * @brief Update the position of a joint based on its knob control
+ * @param servo The ID of the servo to update
+ * @param input The RC input
+ */
 static void update_knob_joint(servo_id_t servo, const rc_input_t *input)
 {
     const joint_config_t *joint = active_joint(servo);
@@ -395,6 +477,11 @@ static void update_knob_joint(servo_id_t servo, const rc_input_t *input)
     move_joint_by(servo, step_deg);
 }
 
+/** 
+ * @brief Update the position of a joint based on its control source 
+ * @param servo The ID of the servo to update
+ * @param input The RC input
+ * */
 static void update_joint(servo_id_t servo, const rc_input_t *input)
 {
     if (controls[servo].source == CONTROL_SOURCE_KNOB) {
@@ -405,6 +492,11 @@ static void update_joint(servo_id_t servo, const rc_input_t *input)
     update_velocity_joint(servo, input);
 }
 
+/**
+ * @brief Log the current step selection
+ * @param selector The step selector
+ * @param sequence The sequence containing the steps
+ */
 static void log_step(const step_selector_t *selector, const sequence_t *sequence)
 {
     const char *content = "empty";
@@ -416,6 +508,12 @@ static void log_step(const step_selector_t *selector, const sequence_t *sequence
     ESP_LOGI(TAG, "%s[%u] selected (%s)", selector->name, (unsigned int)selector->index, content);
 }
 
+/**
+ * @brief Select a step based on the axis input
+ * @param selector The step selector
+ * @param axis The axis input value
+ * @param sequence The sequence containing the steps
+ */
 static void select_step(step_selector_t *selector, float axis, const sequence_t *sequence)
 {
     /* rc_input returns exactly 0 inside the dead zone */
@@ -441,6 +539,7 @@ static void select_step(step_selector_t *selector, float axis, const sequence_t 
     log_step(selector, sequence);
 }
 
+/** @brief Request to save the NVS sequence */
 static void request_nvs_save(void)
 {
     esp_err_t err = storage_task_request_save(&nvs_sequence);
@@ -449,6 +548,7 @@ static void request_nvs_save(void)
     }
 }
 
+/** @brief Save a step to the local sequence */
 static void save_local_step(void)
 {
     if (sequence_set_step(&local_sequence, local_selector.index, positions_deg) != SEQUENCE_OK) {
@@ -459,12 +559,14 @@ static void save_local_step(void)
     ESP_LOGI(TAG, "Arm pose saved in local[%u]", (unsigned int)local_selector.index);
 }
 
+/** @brief Delete a step from the local sequence */
 static void delete_local_step(void)
 {
     (void)sequence_clear_step(&local_sequence, local_selector.index);
     ESP_LOGI(TAG, "local[%u] deleted", (unsigned int)local_selector.index);
 }
 
+/** @brief Save a step to the NVS sequence */
 static void save_nvs_step(void)
 {
     (void)sequence_copy_step(&nvs_sequence, &local_sequence, nvs_selector.index);
@@ -472,6 +574,7 @@ static void save_nvs_step(void)
     ESP_LOGI(TAG, "local[%u] copied to NVS[%u]", (unsigned int)nvs_selector.index, (unsigned int)nvs_selector.index);
 }
 
+/** @brief Delete a step from the NVS sequence */
 static void delete_nvs_step(void)
 {
     (void)sequence_clear_step(&nvs_sequence, nvs_selector.index);
@@ -479,6 +582,7 @@ static void delete_nvs_step(void)
     ESP_LOGI(TAG, "NVS[%u] deleted", (unsigned int)nvs_selector.index);
 }
 
+/** @brief Reset the routine */
 static void reset_routine(void)
 {
     routine.running      = false;
@@ -487,6 +591,7 @@ static void reset_routine(void)
     routine.last_reached = SEQUENCE_MAX_STEPS;
 }
 
+/** @brief Recall the NVS sequence into the local sequence */
 static void recall_nvs(void)
 {
     local_sequence = nvs_sequence;
@@ -494,7 +599,7 @@ static void recall_nvs(void)
     ESP_LOGI(TAG, "NVS sequence recalled into local");
 }
 
-/* The next run goes the other way, starting from the end this run reached */
+/** @brief End the current routine run */
 static void end_run(void)
 {
     routine.running      = false;
@@ -508,7 +613,7 @@ static void end_run(void)
     routine.direction = SEQUENCE_DIR_FORWARD;
 }
 
-/* Returns false if the local sequence has no step to run in the current direction */
+/** @brief Begin a routine run */
 static bool begin_run(void)
 {
     size_t first;
@@ -522,6 +627,10 @@ static bool begin_run(void)
     return true;
 }
 
+/**
+ * @brief Start a routine run
+ * @param looping If true, the routine will run back and forth until stopped
+ */
 static void start_routine(bool looping)
 {
     if (begin_run() == false) {
@@ -535,7 +644,10 @@ static void start_routine(bool looping)
              (looping == true) ? " in a loop" : "");
 }
 
-/* The arm holds where it is; the next run resumes from the last step reached, same direction */
+/**
+ * @brief Stop the routine
+ * @param reason The reason for stopping the routine
+ */
 static void stop_routine(const char *reason)
 {
     if (routine.running == false) {
@@ -547,10 +659,10 @@ static void stop_routine(const char *reason)
     ESP_LOGW(TAG, "Routine stopped: %s", reason);
 }
 
-/*
- * Moves every joint one period towards the target so that all of them arrive
- * together: the joint that needs the longest time sets the pace for the rest.
- * Returns true once the target is reached.
+/**
+ * @brief Move the joints towards the target positions
+ * @param target_deg The target positions for each joint
+ * @return true if the target is reached, false otherwise
  */
 static bool move_towards(const float target_deg[SERVO_COUNT])
 {
@@ -576,6 +688,7 @@ static bool move_towards(const float target_deg[SERVO_COUNT])
     return (fraction == 1.0f);
 }
 
+/** @brief Update the running routine */
 static void update_routine(void)
 {
     float target_deg[SEQUENCE_JOINT_COUNT];
@@ -611,6 +724,10 @@ static void update_routine(void)
     ESP_LOGW(TAG, "Routine loop ended: no local step to run");
 }
 
+/**
+ * @brief Handle the both gesture
+ * @param kind The kind of gesture event
+ */
 static void handle_both_gesture(switch_gesture_event_kind_t kind)
 {
     if (kind == SWITCH_GESTURE_EVENT_CLICK) {
@@ -628,6 +745,10 @@ static void handle_both_gesture(switch_gesture_event_kind_t kind)
     }
 }
 
+/**
+ * @brief Handle the save gesture
+ * @param kind The kind of gesture event
+ */
 static void handle_save_gesture(switch_gesture_event_kind_t kind)
 {
     if (kind == SWITCH_GESTURE_EVENT_DOUBLE_CLICK) {
@@ -640,6 +761,10 @@ static void handle_save_gesture(switch_gesture_event_kind_t kind)
     }
 }
 
+/**
+ * @brief Handle the delete gesture
+ * @param kind The kind of gesture event
+ */
 static void handle_delete_gesture(switch_gesture_event_kind_t kind)
 {
     if (kind == SWITCH_GESTURE_EVENT_DOUBLE_CLICK) {
@@ -652,6 +777,10 @@ static void handle_delete_gesture(switch_gesture_event_kind_t kind)
     }
 }
 
+/**
+ * @brief Handle a gesture event
+ * @param event The gesture event
+ */
 static void handle_gesture(const switch_gesture_event_t *event)
 {
     if (event->buttons == SWITCH_GESTURE_BOTH) {
@@ -669,7 +798,11 @@ static void handle_gesture(const switch_gesture_event_t *event)
     }
 }
 
-/* Writes SWITCH_GESTURE_EVENT_NONE until SA and SD were seen released after entering programming */
+/**
+ * @brief Read the gesture state from the input
+ * @param input The RC input
+ * @param event The gesture event to populate
+ */
 static void read_gesture(const rc_input_t *input, switch_gesture_event_t *event)
 {
     bool a_pressed = (input->switches[GESTURE_SWITCH_A] == SWITCH_ACTIVE_POS);
@@ -686,6 +819,10 @@ static void read_gesture(const rc_input_t *input, switch_gesture_event_t *event)
     (void)switch_gesture_update(&gestures, a_pressed, b_pressed, uptime_ms, event);
 }
 
+/**
+ * @brief Update the gesture handling
+ * @param input The RC input
+ */
 static void update_gestures(const rc_input_t *input)
 {
     switch_gesture_event_t event;
@@ -693,7 +830,11 @@ static void update_gestures(const rc_input_t *input)
     handle_gesture(&event);
 }
 
-/* A loop stops on a SA + SD double click or when SE is released; a single run always finishes */
+/**
+ * @brief Check if a loop stop is requested
+ * @param input The RC input
+ * @return true if a loop stop is requested, false otherwise
+ */
 static bool loop_stop_requested(const rc_input_t *input)
 {
     if (is_manual_mode(input) == true) {
@@ -705,6 +846,10 @@ static bool loop_stop_requested(const rc_input_t *input)
     return (event.kind == SWITCH_GESTURE_EVENT_DOUBLE_CLICK) && (event.buttons == SWITCH_GESTURE_BOTH);
 }
 
+/**
+ * @brief Update the running routine based on the input
+ * @param input The RC input
+ */
 static void update_running_routine(const rc_input_t *input)
 {
     if (routine.looping == false) {
@@ -720,7 +865,9 @@ static void update_running_routine(const rc_input_t *input)
     update_routine();
 }
 
-/* Fresh gesture and flick state, so input left over from manual mode triggers nothing */
+/**
+ * @brief Enter the programming mode
+ */
 static void enter_programming(void)
 {
     programming = true;
@@ -733,6 +880,10 @@ static void enter_programming(void)
     log_step(&nvs_selector, &nvs_sequence);
 }
 
+/**
+ * @brief Update the programming mode
+ * @param input The RC input
+ */
 static void update_programming(const rc_input_t *input)
 {
     disarm_all();
@@ -746,6 +897,10 @@ static void update_programming(const rc_input_t *input)
     update_gestures(input);
 }
 
+/**
+ * @brief Update the manual control mode
+ * @param input The RC input
+ */
 static void update_manual(const rc_input_t *input)
 {
     if (programming == true) {
@@ -758,6 +913,10 @@ static void update_manual(const rc_input_t *input)
     }
 }
 
+/**
+ * @brief Publish the current control status
+ * @param mode The control mode
+ */
 static void publish_status(control_mode_t mode)
 {
     control_status_t current = {
@@ -775,6 +934,9 @@ static void publish_status(control_mode_t mode)
     (void)xSemaphoreGive(states_mutex);
 }
 
+/**
+ * @brief Load the sequences from storage
+ */
 static void load_sequences(void)
 {
     (void)sequence_clear(&local_sequence);
@@ -786,6 +948,10 @@ static void load_sequences(void)
     }
 }
 
+/**
+ * @brief Main control task function
+ * @param arg The task argument
+ */
 static void control_task(void *arg)
 {
     (void)arg;
