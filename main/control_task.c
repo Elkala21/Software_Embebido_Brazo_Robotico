@@ -139,6 +139,7 @@ typedef struct {
 
 typedef struct {
     bool            running;
+    bool            looping;        /* runs back and forth until stopped */
     sequence_dir_t  direction;      /* of the current run, or of the next one when stopped */
     size_t          last_reached;   /* SEQUENCE_MAX_STEPS: at the end the next run starts from */
     size_t          target;
@@ -481,6 +482,7 @@ static void delete_nvs_step(void)
 static void reset_routine(void)
 {
     routine.running      = false;
+    routine.looping      = false;
     routine.direction    = SEQUENCE_DIR_FORWARD;
     routine.last_reached = SEQUENCE_MAX_STEPS;
 }
@@ -506,30 +508,43 @@ static void end_run(void)
     routine.direction = SEQUENCE_DIR_FORWARD;
 }
 
-static void start_routine(void)
+/* Returns false if the local sequence has no step to run in the current direction */
+static bool begin_run(void)
 {
     size_t first;
 
     if (sequence_find_used(&local_sequence, routine.last_reached, routine.direction, &first) != SEQUENCE_OK) {
+        return false;
+    }
+
+    routine.target  = first;
+    routine.running = true;
+    return true;
+}
+
+static void start_routine(bool looping)
+{
+    if (begin_run() == false) {
         ESP_LOGW(TAG, "No local step to run");
         end_run();
         return;
     }
 
-    routine.target  = first;
-    routine.running = true;
-    ESP_LOGI(TAG, "Routine started %s", (routine.direction == SEQUENCE_DIR_FORWARD) ? "forward" : "backward");
+    routine.looping = looping;
+    ESP_LOGI(TAG, "Routine started %s%s", (routine.direction == SEQUENCE_DIR_FORWARD) ? "forward" : "backward",
+             (looping == true) ? " in a loop" : "");
 }
 
-/* A run interrupted by a lost link resumes later from the last step it reached, same direction */
-static void pause_routine(void)
+/* The arm holds where it is; the next run resumes from the last step reached, same direction */
+static void stop_routine(const char *reason)
 {
     if (routine.running == false) {
         return;
     }
 
     routine.running = false;
-    ESP_LOGW(TAG, "Routine paused: radio link lost");
+    routine.looping = false;
+    ESP_LOGW(TAG, "Routine stopped: %s", reason);
 }
 
 /*
@@ -581,13 +596,30 @@ static void update_routine(void)
     }
 
     end_run();
-    ESP_LOGI(TAG, "Routine finished");
+
+    if (routine.looping == false) {
+        ESP_LOGI(TAG, "Routine finished");
+        return;
+    }
+
+    /* A loop turns around at each end without logging, so it does not flood the monitor */
+    if (begin_run() == true) {
+        return;
+    }
+
+    routine.looping = false;
+    ESP_LOGW(TAG, "Routine loop ended: no local step to run");
 }
 
 static void handle_both_gesture(switch_gesture_event_kind_t kind)
 {
     if (kind == SWITCH_GESTURE_EVENT_CLICK) {
-        start_routine();
+        start_routine(false);
+        return;
+    }
+
+    if (kind == SWITCH_GESTURE_EVENT_DOUBLE_CLICK) {
+        start_routine(true);
         return;
     }
 
@@ -637,19 +669,55 @@ static void handle_gesture(const switch_gesture_event_t *event)
     }
 }
 
-static void update_gestures(const rc_input_t *input)
+/* Writes SWITCH_GESTURE_EVENT_NONE until SA and SD were seen released after entering programming */
+static void read_gesture(const rc_input_t *input, switch_gesture_event_t *event)
 {
     bool a_pressed = (input->switches[GESTURE_SWITCH_A] == SWITCH_ACTIVE_POS);
     bool b_pressed = (input->switches[GESTURE_SWITCH_B] == SWITCH_ACTIVE_POS);
+
+    event->kind    = SWITCH_GESTURE_EVENT_NONE;
+    event->buttons = SWITCH_GESTURE_NONE;
 
     if (gestures_ready == false) {
         gestures_ready = (a_pressed == false) && (b_pressed == false);
         return;
     }
 
+    (void)switch_gesture_update(&gestures, a_pressed, b_pressed, uptime_ms, event);
+}
+
+static void update_gestures(const rc_input_t *input)
+{
     switch_gesture_event_t event;
-    (void)switch_gesture_update(&gestures, a_pressed, b_pressed, uptime_ms, &event);
+    read_gesture(input, &event);
     handle_gesture(&event);
+}
+
+/* A loop stops on a SA + SD double click or when SE is released; a single run always finishes */
+static bool loop_stop_requested(const rc_input_t *input)
+{
+    if (is_manual_mode(input) == true) {
+        return true;
+    }
+
+    switch_gesture_event_t event;
+    read_gesture(input, &event);
+    return (event.kind == SWITCH_GESTURE_EVENT_DOUBLE_CLICK) && (event.buttons == SWITCH_GESTURE_BOTH);
+}
+
+static void update_running_routine(const rc_input_t *input)
+{
+    if (routine.looping == false) {
+        update_routine();
+        return;
+    }
+
+    if (loop_stop_requested(input) == true) {
+        stop_routine("loop stopped");
+        return;
+    }
+
+    update_routine();
 }
 
 /* Fresh gesture and flick state, so input left over from manual mode triggers nothing */
@@ -699,6 +767,7 @@ static void publish_status(control_mode_t mode)
         .nvs_index       = nvs_selector.index,
         .nvs_used        = nvs_sequence.steps[nvs_selector.index].used,
         .routine_forward = (routine.direction == SEQUENCE_DIR_FORWARD),
+        .routine_looping = routine.looping,
     };
 
     (void)xSemaphoreTake(states_mutex, portMAX_DELAY);
@@ -736,16 +805,16 @@ static void control_task(void *arg)
 
         if (read_input(&input) == false) {
             disarm_all();
-            pause_routine();
+            stop_routine("radio link lost");
             programming = false;
             publish_status(CONTROL_MODE_NO_LINK);
             continue;
         }
 
-        /* A running routine ignores every input until it reaches its end */
+        /* A single run ignores every input until its end; a loop listens only for its stop */
         if (routine.running == true) {
             disarm_all();
-            update_routine();
+            update_running_routine(&input);
             publish_status(CONTROL_MODE_ROUTINE);
             continue;
         }

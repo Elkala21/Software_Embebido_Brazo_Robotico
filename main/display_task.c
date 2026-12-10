@@ -73,13 +73,17 @@ static const char *routine_direction(bool forward)
     return "backward";
 }
 
-static const char *routine_label(control_mode_t mode)
+static const char *routine_label(const control_status_t *status)
 {
-    if (mode == CONTROL_MODE_ROUTINE) {
-        return "Running";
+    if (status->mode != CONTROL_MODE_ROUTINE) {
+        return "Next run";
     }
 
-    return "Next run";
+    if (status->routine_looping == true) {
+        return "Looping";
+    }
+
+    return "Running";
 }
 
 /* Three joints per line as letter and whole degrees, e.g. "B 90 S 30 E120" */
@@ -109,7 +113,7 @@ static void build_frame(frame_t *frame, const control_status_t *status, const co
     (void)snprintf(frame->text[LINE_NVS_STEP], DISPLAY_LINE_SIZE, "NVS[%u]   %s",
                    (unsigned int)status->nvs_index, step_content(status->nvs_used));
     (void)snprintf(frame->text[LINE_ROUTINE], DISPLAY_LINE_SIZE, "%s: %s",
-                   routine_label(status->mode), routine_direction(status->routine_forward));
+                   routine_label(status), routine_direction(status->routine_forward));
     format_joints(frame->text[LINE_JOINTS_FIRST], states, SERVO_BASE);
     format_joints(frame->text[LINE_JOINTS_SECOND], states, SERVO_WRIST_PITCH);
 }

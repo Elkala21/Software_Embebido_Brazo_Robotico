@@ -29,6 +29,7 @@ typedef struct {
     size_t          nvs_index;
     bool            nvs_used;
     bool            routine_forward;    /* direction of the running routine, or of the next run */
+    bool            routine_looping;    /* the running routine goes back and forth until stopped */
 } control_status_t;
 
 /*

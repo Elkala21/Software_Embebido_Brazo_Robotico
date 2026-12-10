@@ -74,11 +74,13 @@ Cada golpe mueve **un** paso. Para el siguiente golpe, el stick tiene que regres
 | **Doble clic en SD** | Borra `local[i]` |
 | **Mantener SA 2 s** | Copia `local[i]` en `NVS[i]` (i = paso elegido con el stick derecho) |
 | **Mantener SD 2 s** | Borra `NVS[i]` |
-| **Clic en SA + SD a la vez** | Ejecuta la rutina local |
+| **Clic en SA + SD a la vez** | Ejecuta la rutina local una vez |
+| **Doble clic en SA + SD a la vez** | Ejecuta la rutina local **en ciclo**, de ida y vuelta sin parar |
 | **Mantener SA + SD 5 s** | Reemplaza **toda** la lista local con la de la NVS |
 
 - **Clic:** presionar y soltar en menos de 0.5 s.
 - **Doble clic:** el segundo clic empieza a menos de 0.4 s de haber soltado el primero.
+- Un clic simple, de un botón o de los dos, se ejecuta **0.4 s después de soltar**: es el tiempo que se espera para saber si es un doble clic.
 - Una pulsación de entre 0.5 s y 2 s no hace nada.
 - Al entrar al modo, SA y SD se ignoran hasta que estén **sueltos los dos**.
 
@@ -86,8 +88,11 @@ Cada golpe mueve **un** paso. Para el siguiente golpe, el stick tiene que regres
 
 - Las ejecuciones van **de ida y vuelta**: la primera recorre los pasos del primero al último, la siguiente del último al primero, y así sucesivamente.
 - Todas las articulaciones se mueven a la vez y **llegan juntas** a cada paso.
-- **Una vez iniciada, la rutina termina sola**: mientras corre, se ignoran los sticks, los botones y SE.
-- **Si se pierde la señal**, la rutina se pausa. El siguiente clic en SA+SD la continúa desde el último paso al que llegó.
+- **Una ejecución simple termina sola**: mientras corre, se ignoran los sticks, los botones y SE.
+- **Una ejecución en ciclo** va de ida y vuelta indefinidamente. Se detiene en el acto, y el brazo se queda donde está, con:
+  - otro **doble clic en SA + SD**, o
+  - **liberar SE** (pasa a modo manual).
+- **Si se pierde la señal**, cualquier rutina se detiene. El siguiente clic en SA+SD la continúa desde el último paso al que llegó, en el mismo sentido.
 
 ### Ejemplo: grabar y guardar una rutina de 3 poses
 
