@@ -37,7 +37,8 @@ typedef enum {
 } rc_switch_pos_t;
 
 typedef struct {
-    float           axes[RC_AXIS_COUNT];     /* -1.0 to 1.0, exactly 0 inside the dead zone */
+    float           axes[RC_AXIS_COUNT];     /* -1.0 to 1.0, exactly 0 inside the dead zone or
+                                                while the other axis of the stick dominates */
     rc_switch_pos_t switches[RC_SWITCH_COUNT];
     float           knobs[RC_KNOB_COUNT];   /* -1.0 to 1.0, no dead zone */
 } rc_input_t;

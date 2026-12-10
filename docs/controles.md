@@ -37,6 +37,7 @@ Si la rueda se gira rápido, la pinza la sigue a su velocidad máxima, sin salto
 ### Cómo se mueve
 
 - **Por velocidad:** mientras el stick o el botón está activo, la articulación avanza. Con los sticks, cuanto más los empujas, más rápido avanza. Al soltar, se queda donde está.
+- **Ejes independientes:** al empujar un stick hacia un eje, la desviación involuntaria del otro eje se ignora. Para mover los dos servos a la vez, empuja en diagonal a propósito; los dos se mueven, un poco más lento.
 - **Límites:** ninguna articulación pasa de sus límites físicos.
 - **Armado:** después de cambiar un switch, volver del modo programación o recuperar la señal, una articulación no se mueve hasta que su stick pasa por el centro, o hasta que SA y SD quedan sueltos. Esto evita saltos.
 
