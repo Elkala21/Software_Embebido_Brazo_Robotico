@@ -7,7 +7,8 @@
 #include <stddef.h>
 #include <stdint.h>
 
-static bool initialized = false;
+/// Flag indicating whether the receiver has been initialized
+static bool initialized = false; 
 
 /** @brief Configures the UART for receiver operation */
 static esp_err_t uart_configuration(void)
@@ -32,7 +33,12 @@ static esp_err_t uart_configuration(void)
     return uart_driver_install(BSP_RECEIVER_UART_NUM, BSP_RECEIVER_RX_BUFFER_SIZE, 0, 0, NULL, 0);
 }
 
-/* Reads, without waiting, the bytes already in the driver buffer that fit in size */
+/**
+ * @brief Read all bytes currently buffered in the UART driver
+ * @param buffer The buffer to store the received bytes
+ * @param size The size of the buffer
+ * @param received The number of bytes actually read
+ */
 static esp_err_t read_buffered(uint8_t *buffer, size_t size, size_t *received)
 {
     size_t buffered = 0;
@@ -87,11 +93,11 @@ esp_err_t receiver_read(uint8_t *buffer, size_t size, size_t *received, uint32_t
         return ESP_ERR_TIMEOUT;
     }
 
-    size_t rest = 0;
-    esp_err_t err = read_buffered(&buffer[1], size - 1, &rest);
+    size_t rest_of_bytes = 0;
+    esp_err_t err = read_buffered(&buffer[1], size - 1, &rest_of_bytes);
     if (err != ESP_OK) return err;
 
     // The first byte was read successfully, so we have at least one byte
-    *received = 1 + rest;
+    *received = 1 + rest_of_bytes;
     return ESP_OK;
 }

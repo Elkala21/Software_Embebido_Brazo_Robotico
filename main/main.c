@@ -23,7 +23,7 @@ static esp_err_t nvs_init(void)
 {
     esp_err_t err = nvs_flash_init();
     if ((err != ESP_ERR_NVS_NO_FREE_PAGES) && (err != ESP_ERR_NVS_NEW_VERSION_FOUND)) {
-        return err; // Error is not recoverable, partition is absent or damaged, return it;
+        return err; // NVS partition is healthy, no need to erase
     }
 
     // NVS partition was truncated or a new NVS version was found, attempt erase, then try again

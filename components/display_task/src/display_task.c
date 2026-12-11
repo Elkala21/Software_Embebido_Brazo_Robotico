@@ -163,7 +163,7 @@ static esp_err_t show_frame(const frame_t *frame)
 }
 
 /** 
- * @brief Main task for handling display updates 
+ * @brief Main task for handling OLED display updates 
  */
 static void display_task(void *arg)
 {

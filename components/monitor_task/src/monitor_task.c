@@ -31,6 +31,7 @@ static const char *const joint_names[SERVO_COUNT] = {
     [SERVO_GRIPPER]     = "gripper",
 };
 
+/// Flag indicating whether the monitor task has been started
 static bool started = false;
 
 /** @brief Compares two arrays of joint states and returns true if any of them differ. */
@@ -45,21 +46,27 @@ static bool states_differ(const control_joint_state_t *a, const control_joint_st
     return false;
 }
 
+/**
+ * @brief Logs the current joint states in a single line to the serial monitor.
+ * @param states The array of joint states to log.
+ */
 static void log_states(const control_joint_state_t *states)
 {
     char line[MONITOR_LINE_SIZE] = "";
     size_t length = 0;
 
+    // Build a single line with all joint states, formatted as "name angle deg (pulse us)" for each joint, separated by " | ".
     for (servo_id_t servo_i = 0; servo_i < SERVO_COUNT; servo_i++) {
         /* snprintf instead of sprintf: it never writes past the space left, and a
          * return value that does not fit means the line was cut */
         int written = snprintf(&line[length], sizeof(line) - length, "%s%s %.1f deg (%u us)",
                                (servo_i == 0) ? "" : " | ", joint_names[servo_i],
                                (double)states[servo_i].angle_deg, (unsigned int)states[servo_i].pulse_us);
+        // If snprintf returns a value that is negative or greater than or equal to the remaining space, it indicates that the output was truncated. In such a case, we break out of the loop to avoid buffer overflow and log what we have so far.
         if ((written < 0) || ((size_t)written >= (sizeof(line) - length))) {
             break;
         }
-
+    
         length += (size_t)written;
     }
 
