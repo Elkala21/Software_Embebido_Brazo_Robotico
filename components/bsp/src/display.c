@@ -10,6 +10,15 @@
 #include <stdint.h>
 #include <string.h>
 
+/**
+ * @details This file contains the implementation of the display component 
+ *          of the board support package (BSP).
+ * 
+ *          It initializes the I2C bus and the u8g2 library for controlling the display.
+ *          The display is configured to use the 6x10 font, which allows for 21 columns and 
+ *          6 rows of text on a 128x64 pixel display.
+ */
+
 /* u8g2 sends at most 32 bytes per transfer: data goes in 24-byte chunks plus a control byte */
 #define DISPLAY_TRANSFER_MAX_SIZE   32
 /* 6x10 font: 21 columns and 6 rows of text on 128x64 pixels */

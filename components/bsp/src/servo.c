@@ -6,6 +6,16 @@
 #include <stdbool.h>
 #include <stdint.h>
 
+/**
+ * @details This file contains the implementation of the servo component
+ *          of the board support package (BSP).
+ * 
+ *          It initializes the LEDC timer and channels for controlling the servos.
+ *          The servo control is based on PWM signals, where the pulse width determines
+ *          the position of the servo. The pulse width is converted to a duty cycle value 
+ *          for the LEDC driver.
+ */
+
 typedef struct {
     gpio_num_t      gpio;
     ledc_channel_t  ledc_channel;

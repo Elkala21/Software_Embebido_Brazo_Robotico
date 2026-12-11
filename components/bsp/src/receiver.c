@@ -7,6 +7,17 @@
 #include <stddef.h>
 #include <stdint.h>
 
+/** 
+ * @details This file contains the implementation of the receiver component 
+ *          of the board support package (BSP).
+ * 
+ *          It initializes the UART for receiving data from the radio receiver and provides
+ *          functions to read the received data. The receiver is configured to use a specific
+ *          baud rate, data bits, parity, stop bits, and flow control settings as defined in 
+ *          the BSP configuration.
+ * 
+ */
+
 /// Flag indicating whether the receiver has been initialized
 static bool initialized = false; 
 
