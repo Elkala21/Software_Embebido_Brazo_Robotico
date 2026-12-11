@@ -142,6 +142,7 @@ static crsf_err_t process_frame(const uint8_t *frame, crsf_channels_t *channels,
         return CRSF_OK;
     }
 
+    // Unpack the channel values from the payload into the channels structure
     unpack_channels(&frame[CRSF_PAYLOAD_INDEX], channels);
     *ready = true;
 
@@ -185,5 +186,6 @@ crsf_err_t crsf_parser_feed(crsf_parser_t *parser, uint8_t byte, crsf_channels_t
 
     parser->length = 0;
 
+    // Process the complete frame and check for errors
     return process_frame(parser->frame, channels, ready);
 }

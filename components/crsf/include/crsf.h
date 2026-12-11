@@ -14,6 +14,7 @@
 #define CRSF_CHANNEL_MID        992
 #define CRSF_CHANNEL_MAX        1811
 
+/** @brief Error codes for CRSF operations. */
 typedef enum {
     CRSF_OK,
     CRSF_ERR_INVALID_ARG,
@@ -31,6 +32,11 @@ typedef struct {
     size_t  length;
 } crsf_parser_t;
 
+/** 
+ * @brief Initializes the CRSF parser.
+ * @param parser The CRSF parser instance
+ * @return The error code of the operation
+ */
 crsf_err_t crsf_parser_init(crsf_parser_t *parser);
 
 /**
