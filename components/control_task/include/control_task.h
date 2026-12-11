@@ -10,7 +10,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-/** @brief Structure to hold the angle_deg and pulse_us state of a control joint. */
+/** @brief Structure to hold the angle_deg and pulse_us state of a control joint. Used for MANUAL mode. */
 typedef struct {
     float       angle_deg;
     uint16_t    pulse_us;
@@ -24,7 +24,7 @@ typedef enum {
     CONTROL_MODE_ROUTINE,
 } control_mode_t;
 
-/** @brief Structure to hold the status information of the control task. */
+/** @brief Structure to hold the status information of the control task mode, among extra information when set to PROGRAMMING/ROUTINE mode. */
 typedef struct {
     control_mode_t  mode;               /* current control mode among: CONTROL_MODE_NO_LINK, CONTROL_MODE_MANUAL, CONTROL_MODE_PROGRAMMING, CONTROL_MODE_ROUTINE */
     size_t          local_index;        /* index of the local entry */

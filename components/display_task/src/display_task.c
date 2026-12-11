@@ -61,7 +61,11 @@ static const char *TAG = "display";
 /** @brief Flag indicating if the display task has started */
 static bool started = false;
 
-/** @brief Get the content string for a step based on its usage */
+/** 
+ * @brief Get the content string for a step based on its usage 
+ * @param used The usage flag of the NVS or local index [i]
+ * @return The content string
+ */
 static const char *step_content(bool used)
 {
     if (used == true) {
@@ -71,7 +75,11 @@ static const char *step_content(bool used)
     return "empty";
 }
 
-/** @brief Get the direction string for the routine */
+/** 
+ * @brief Get the direction string for the routine 
+ * @param forward The forward direction indicator flag. False means backward.
+ * @return The direction string
+ */
 static const char *routine_direction(bool forward)
 {
     if (forward == true) {
@@ -81,7 +89,11 @@ static const char *routine_direction(bool forward)
     return "backward";
 }
 
-/** @brief Get the label for the routine */
+/** 
+ * @brief Get the label for the routine 
+ * @param status The control status
+ * @return The label string
+ */
 static const char *routine_label(const control_status_t *status)
 {
     if (status->mode != CONTROL_MODE_ROUTINE) {
@@ -95,7 +107,12 @@ static const char *routine_label(const control_status_t *status)
     return "Running";
 }
 
-/** @brief Format the joint positions for display */
+/** 
+ * @brief Format the joint positions for display 
+ * @param line The line to format
+ * @param states The joint states
+ * @param first The first joint to format
+ */
 static void format_joints(char *line, const control_joint_state_t *states, servo_id_t first)
 {
     size_t length = 0;
@@ -112,7 +129,12 @@ static void format_joints(char *line, const control_joint_state_t *states, servo
     }
 }
 
-/** @brief Build a display frame */
+/** 
+ * @brief Build a display frame
+ * @param frame The frame to build
+ * @param status The control status
+ * @param states The joint states
+ */
 static void build_frame(frame_t *frame, const control_status_t *status, const control_joint_state_t *states)
 {
     memset(frame, 0, sizeof(*frame));
@@ -128,7 +150,11 @@ static void build_frame(frame_t *frame, const control_status_t *status, const co
     format_joints(frame->text[LINE_JOINTS_SECOND], states, SERVO_WRIST_PITCH);
 }
 
-/* Logs only the transitions, so a missing screen does not flood the monitor */
+/** 
+ * @brief Report the result of a display operation
+ * @param err The error code
+ * @param display_ok Pointer to the display status flag
+ */
 static void report_result(esp_err_t err, bool *display_ok)
 {
     bool ok = (err == ESP_OK);
@@ -148,7 +174,7 @@ static void report_result(esp_err_t err, bool *display_ok)
 }
 
 /** 
- * @brief Show a display frame
+ * @brief Show a display frame by writing its lines to the OLED
  * @param frame The frame to show
  * @return ESP_OK if successful, or an error code otherwise
  */
@@ -175,7 +201,9 @@ static void display_task(void *arg)
     TickType_t last_wake = xTaskGetTickCount();
 
     while (1) {
-        (void)xTaskDelayUntil(&last_wake, pdMS_TO_TICKS(DISPLAY_PERIOD_MS));
+        (void)xTaskDelayUntil(&last_wake, pdMS_TO_TICKS(DISPLAY_PERIOD_MS)); //Refresh OLED every DISPLAY_PERIOD_MS milliseconds 
+        //xTaskDelayUntil with a (void) cast to ignore the return value is preferred over vTaskDelay to maintain a consistent refresh period, 
+        //even if the task is delayed for some reason.
 
         control_status_t status;
         control_joint_state_t states[SERVO_COUNT];
