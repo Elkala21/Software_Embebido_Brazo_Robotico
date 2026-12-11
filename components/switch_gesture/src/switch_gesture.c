@@ -4,7 +4,17 @@
 #include <stdint.h>
 #include <string.h>
 
-/** @brief Check if the configuration is valid */
+/**
+ * @details This file contains the implementation of the switch gesture component.
+ *          It detects gestures based on button presses, including single clicks, double clicks, and holds.
+ *          The component maintains the state of the buttons and the timing of presses to determine the appropriate gesture events.
+ */
+
+/**
+ * @brief Check if the switch gesture configuration is valid
+ * @param config The configuration to check
+ * @return true if the configuration is valid, false otherwise
+ */
 static bool is_valid_config(const switch_gesture_config_t *config)
 {
     // The click_max_ms must be less than both hold times, and all times must be greater than zero.
@@ -16,13 +26,23 @@ static bool is_valid_config(const switch_gesture_config_t *config)
     return (config->click_max_ms < config->hold_ms) && (config->click_max_ms < config->both_hold_ms);
 }
 
-/* Unsigned subtraction stays correct when now_ms wraps around */
+/**
+ * @brief Calculate the elapsed time in milliseconds
+ * @param now_ms The current time in milliseconds
+ * @param since_ms The start time in milliseconds
+ * @return The elapsed time in milliseconds
+ */
 static uint32_t elapsed_ms(uint32_t now_ms, uint32_t since_ms)
 {
     return now_ms - since_ms;
 }
 
-/** @brief Determine which buttons are currently pressed */
+/**
+ * @brief Get the current button state as a bitmask
+ * @param a_pressed Whether button A is pressed
+ * @param b_pressed Whether button B is pressed
+ * @return The button state as a bitmask
+ */
 static uint8_t buttons_down(bool a_pressed, bool b_pressed)
 {
     uint8_t down = SWITCH_GESTURE_NONE;
@@ -38,16 +58,25 @@ static uint8_t buttons_down(bool a_pressed, bool b_pressed)
     return down;
 }
 
-/** @brief Report a gesture event */
+/**
+ * @brief   Report a gesture event
+ * @param event     The event to report
+ * @param kind      The kind of event
+ * @param buttons   The buttons involved in the event
+ */
 static void report(switch_gesture_event_t *event, switch_gesture_event_kind_t kind, uint8_t buttons)
 {
     event->kind    = kind;
     event->buttons = (switch_gesture_buttons_t)buttons;
 }
 
-/** @brief Transition the detector to the idle state */
+/**
+ * @brief Transition the detector to the idle/default state. Essentially a reset of the gesture states.
+ * @param detector The detector to transition
+ */
 static void go_idle(switch_gesture_t *detector)
 {
+    // Reset the detector state to idle and clear relevant fields
     detector->state         = SWITCH_GESTURE_STATE_IDLE;
     detector->chord         = SWITCH_GESTURE_NONE;
     detector->previous_down = SWITCH_GESTURE_NONE;
@@ -56,7 +85,13 @@ static void go_idle(switch_gesture_t *detector)
     detector->hold_reported = false;
 }
 
-/** @brief Start a new button press */
+/**
+ * @brief Start a new button press
+ * @param detector The detector to update
+ * @param down The buttons that are currently pressed
+ * @param now_ms The current time in milliseconds
+ * @param second_press Whether this is a second press
+ */
 static void start_press(switch_gesture_t *detector, uint8_t down, uint32_t now_ms, bool second_press)
 {
     detector->state          = SWITCH_GESTURE_STATE_PRESSED;
@@ -68,7 +103,13 @@ static void start_press(switch_gesture_t *detector, uint8_t down, uint32_t now_m
     detector->both_start_ms  = now_ms;
 }
 
-/** @brief Check if a hold event should be reported */
+/**
+ * @brief Check if a hold event should be reported
+ * @param detector The detector to update
+ * @param down The buttons that are currently pressed
+ * @param now_ms The current time in milliseconds
+ * @param event The event to report
+ */
 static void check_hold(switch_gesture_t *detector, uint8_t down, uint32_t now_ms, switch_gesture_event_t *event)
 {
     const switch_gesture_config_t *config = &detector->config;
@@ -92,7 +133,12 @@ static void check_hold(switch_gesture_t *detector, uint8_t down, uint32_t now_ms
     }
 }
 
-/** @brief Finish a button press */
+/**
+ * @brief Finish a button press
+ * @param detector The detector to update
+ * @param now_ms The current time in milliseconds
+ * @param event The event to report
+ */
 static void finish_press(switch_gesture_t *detector, uint32_t now_ms, switch_gesture_event_t *event)
 {
     bool was_click = (detector->hold_reported == false) &&
@@ -117,7 +163,12 @@ static void finish_press(switch_gesture_t *detector, uint32_t now_ms, switch_ges
     detector->release_ms    = now_ms;
 }
 
-/** @brief Update the idle state */
+/**
+ * @brief Update the idle state
+ * @param detector The detector to update
+ * @param down The buttons that are currently pressed
+ * @param now_ms The current time in milliseconds
+ */
 static void update_idle(switch_gesture_t *detector, uint8_t down, uint32_t now_ms)
 {
     if (down == SWITCH_GESTURE_NONE) {
@@ -127,7 +178,13 @@ static void update_idle(switch_gesture_t *detector, uint8_t down, uint32_t now_m
     start_press(detector, down, now_ms, false);
 }
 
-/** @brief Update the pressed state */
+/**
+ * @brief Update the pressed state
+ * @param detector The detector to update
+ * @param down The buttons that are currently pressed
+ * @param now_ms The current time in milliseconds
+ * @param event The event to report
+ */
 static void update_pressed(switch_gesture_t *detector, uint8_t down, uint32_t now_ms, switch_gesture_event_t *event)
 {
     if ((down == SWITCH_GESTURE_BOTH) && (detector->previous_down != SWITCH_GESTURE_BOTH)) {
@@ -149,7 +206,13 @@ static void update_pressed(switch_gesture_t *detector, uint8_t down, uint32_t no
     check_hold(detector, down, now_ms, event);
 }
 
-/** @brief Update the wait for second press state */
+/**
+ * @brief Update the wait for second press state
+ * @param detector The detector to update
+ * @param down The buttons that are currently pressed
+ * @param now_ms The current time in milliseconds
+ * @param event The event to report
+ */
 static void update_wait_second(switch_gesture_t *detector, uint8_t down, uint32_t now_ms, switch_gesture_event_t *event)
 {
     if (down != SWITCH_GESTURE_NONE) {
