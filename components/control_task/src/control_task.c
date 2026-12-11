@@ -149,7 +149,7 @@ typedef struct {
 } control_task_ctx_t;
 
 /**
- * @brief Structure for step selection
+ * @brief Structure for step selection in programming mode, used to select steps within a sequence
  */
 typedef struct {
     const char      *name;
@@ -165,13 +165,13 @@ typedef struct {
     bool            looping;        /* runs back and forth until stopped */
     sequence_dir_t  direction;      /* of the current run, or of the next one when stopped */
     size_t          last_reached;   /* SEQUENCE_MAX_STEPS: at the end the next run starts from */
-    size_t          target;
+    size_t          target;         // The target step index for the current run, or SEQUENCE_MAX_STEPS if no target is set
 } routine_t;
 
 // _Static_assert allows compile-time checks, which is useful for ensuring that the number of joints in the sequence matches the number of servos.
 _Static_assert(SEQUENCE_JOINT_COUNT == SERVO_COUNT, "a sequence step must hold one angle per servo");
 
-/** @brief Array of control configurations for each joint */
+/** @brief Array of control configurations for each joint used during operation*/
 static const joint_control_t controls[SERVO_COUNT] = {
     [SERVO_BASE] = {
         .source      = CONTROL_SOURCE_AXIS,
@@ -225,7 +225,7 @@ static const joint_control_t controls[SERVO_COUNT] = {
     },
 };
 
-/* The whole servo pulse range, the same for every joint */
+/* The whole servo pulse range, the same for every joint, used while on characterization */
 static const joint_config_t characterization_joint = JOINT_LIMITS(0, SERVO_SCALE_MAX_DEG);
 
 static const char *TAG = "control";
@@ -273,6 +273,7 @@ static SemaphoreHandle_t states_mutex = NULL;
  */
 static const joint_config_t *active_joint(servo_id_t servo)
 {
+    // If characterization is enabled, return the characterization joint configuration; otherwise, return the joint configuration for the specified servo.
     if (CHARACTERIZATION_ENABLED == true) {
         return &characterization_joint;
     }
@@ -302,10 +303,12 @@ static void write_position(servo_id_t servo)
 {
     uint16_t pulse_us;
 
+    // Convert the position in degrees to a pulse width in microseconds using the active joint configuration. If the conversion fails, return early.
     if (joint_deg_to_pulse_us(active_joint(servo), positions_deg[servo], &pulse_us) != JOINT_OK) {
         return;
     }
 
+    // Set the pulse width for the specified servo. If setting the pulse width fails, return early.
     if (servo_set_pulse_us(servo, pulse_us) != ESP_OK) {
         return;
     }
@@ -359,10 +362,11 @@ static bool read_input(rc_input_t *input)
 }
 
 /**
- * @brief Disarm all servos
+ * @brief Disarm all servos to prevent movement, used when the system is not in manual mode or when a joint is not selected for control
  */
 static void disarm_all(void)
 {
+    // Disarm all servos by setting their armed flags to false
     for (servo_id_t servo_i = 0; servo_i < SERVO_COUNT; servo_i++) {
         armed[servo_i] = false;
     }
@@ -400,10 +404,12 @@ static float switch_pair_rate(const switch_pair_source_t *source, const rc_input
 {
     float rate = 0.0f;
 
+    // If the increase switch is in the active position, increment the rate by 1.0f
     if (input->switches[source->increase] == SWITCH_ACTIVE_POS) {
         rate += 1.0f;
     }
 
+    // If the decrease switch is in the active position, decrement the rate by 1.0f
     if (input->switches[source->decrease] == SWITCH_ACTIVE_POS) {
         rate -= 1.0f;
     }
@@ -420,17 +426,19 @@ static float switch_pair_rate(const switch_pair_source_t *source, const rc_input
  */
 static bool velocity_rate(const joint_control_t *control, const rc_input_t *input, float *rate)
 {
+    // If the control source is a switch pair, calculate the rate based on the switch pair and return true.
     if (control->source == CONTROL_SOURCE_SWITCH_PAIR) {
         *rate = switch_pair_rate(&control->switch_pair, input);
         return true;
     }
 
     uint8_t position_bit = SELECTOR_POS_BIT(input->switches[control->axis.selector]);
-
+    // If the joint is not selected (the selector switch is not in the enabling position), return false.
     if ((control->axis.selector_positions & position_bit) == 0U) {
         return false;
     }
 
+    // If the joint is selected, get the rate from the specified axis and return true.
     *rate = input->axes[control->axis.axis];
     return true;
 }
@@ -444,6 +452,7 @@ static void update_velocity_joint(servo_id_t servo, const rc_input_t *input)
 {
     float rate;
 
+    // Calculate the velocity rate for the specified joint. If the joint is not selected, disarm it and return early.
     if (velocity_rate(&controls[servo], input, &rate) == false) {
         armed[servo] = false;
         return;
@@ -455,6 +464,7 @@ static void update_velocity_joint(servo_id_t servo, const rc_input_t *input)
         return;
     }
 
+    // If the joint is not armed, return early to prevent movement.
     if (armed[servo] == false) {
         return;
     }
@@ -522,26 +532,29 @@ static void log_step(const step_selector_t *selector, const sequence_t *sequence
  */
 static void select_step(step_selector_t *selector, float axis, const sequence_t *sequence)
 {
-    /* rc_input returns exactly 0 inside the dead zone */
+    // If the axis is centered (0.0f), arm the flick mechanism and return early.
     if (axis == 0.0f) {
         selector->flick_armed = true;
         return;
     }
 
+    // If the flick mechanism is not armed or the axis deflection is below the threshold, return early without changing the selection.
     if ((selector->flick_armed == false) || (fabsf(axis) < STEP_FLICK_THRESHOLD)) {
         return;
     }
 
     selector->flick_armed = false;
-
+    // If the axis is positive and the current index is less than the maximum, increment the index to select the next step.
     if ((axis > 0.0f) && (selector->index < (SEQUENCE_MAX_STEPS - 1U))) {
         selector->index++;
     }
 
+    // If the axis is negative and the current index is greater than zero, decrement the index to select the previous step.
     if ((axis < 0.0f) && (selector->index > 0U)) {
         selector->index--;
     }
 
+    // Log the newly selected step after changing the index.
     log_step(selector, sequence);
 }
 
@@ -624,6 +637,10 @@ static bool begin_run(void)
 {
     size_t first;
 
+    //  If the last reached step is SEQUENCE_MAX_STEPS, it means that no step has been reached yet, 
+    //  so we need to find the first used step in the sequence based on the current direction. 
+    //  If the last reached step is not SEQUENCE_MAX_STEPS, we can start from the last reached 
+    //  step and find the next used step in the sequence based on the current direction.
     if (sequence_find_used(&local_sequence, routine.last_reached, routine.direction, &first) != SEQUENCE_OK) {
         return false;
     }
@@ -702,23 +719,28 @@ static void update_routine(void)
 {
     float target_deg[SEQUENCE_JOINT_COUNT];
 
+    // If the routine is not running, there is nothing to update, so we return early.
     if (sequence_get_step(&local_sequence, routine.target, target_deg) != SEQUENCE_OK) {
         end_run();
         return;
     }
 
+    // Move the joints towards the target positions. If the target is not reached, 
+    // we return early to continue moving in the next update.
     if (move_towards(target_deg) == false) {
         return;
     }
 
     routine.last_reached = routine.target;
 
+    // If the next used step in the sequence is found, we return early to continue moving towards it in the next update.
     if (sequence_find_used(&local_sequence, routine.target, routine.direction, &routine.target) == SEQUENCE_OK) {
         return;
     }
 
     end_run();
 
+    // If the routine is not set to loop, we log that the routine has finished and return early.
     if (routine.looping == false) {
         ESP_LOGI(TAG, "Routine finished");
         return;

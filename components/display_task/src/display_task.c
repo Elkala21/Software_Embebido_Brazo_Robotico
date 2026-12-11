@@ -118,6 +118,7 @@ static void format_joints(char *line, const control_joint_state_t *states, servo
     size_t length = 0;
     line[0] = '\0';
 
+    // Format the joint positions for the specified range of joints and append them to the line buffer. Each joint is represented by its letter and angle in degrees, rounded to the nearest integer.
     for (servo_id_t servo_i = first; servo_i < (first + JOINTS_PER_LINE); servo_i++) {
         int written = snprintf(&line[length], DISPLAY_LINE_SIZE - length, "%c%3ld ",
                                joint_letters[servo_i], lroundf(states[servo_i].angle_deg));
@@ -130,7 +131,7 @@ static void format_joints(char *line, const control_joint_state_t *states, servo
 }
 
 /** 
- * @brief Build a display frame
+ * @brief Build a display frame using the format joints, step content, and routine direction functions
  * @param frame The frame to build
  * @param status The control status
  * @param states The joint states
@@ -139,6 +140,8 @@ static void build_frame(frame_t *frame, const control_status_t *status, const co
 {
     memset(frame, 0, sizeof(*frame));
 
+    //Se usa snprintf con un cast a (void) para ignorar el valor de retorno, ya que no se necesita verificar la longitud escrita en este caso.
+    //snprintf limita la cantidad de caracteres escritos en el buffer, evitando desbordamientos y asegurando que la cadena resultante esté correctamente terminada en nulo.
     (void)snprintf(frame->text[LINE_MODE], DISPLAY_LINE_SIZE, "%s", mode_names[status->mode]);
     (void)snprintf(frame->text[LINE_LOCAL_STEP], DISPLAY_LINE_SIZE, "Local[%u] %s",
                    (unsigned int)status->local_index, step_content(status->local_used));
@@ -208,17 +211,19 @@ static void display_task(void *arg)
         control_status_t status;
         control_joint_state_t states[SERVO_COUNT];
 
+        // If the control task fails to provide the current status or joint states, skip this iteration and try again in the next cycle.
         if ((control_task_get_status(&status) != ESP_OK) || (control_task_get_states(states) != ESP_OK)) {
             continue;
         }
 
         build_frame(&next, &status, states);
 
-        /* Redraws only on change: an unchanged frame would just keep the I2C bus busy */
+        // If the display is currently OK and the next frame is identical to the last shown frame, skip this iteration to avoid unnecessary updates.
         if ((display_ok == true) && (memcmp(&next, &shown, sizeof(next)) == 0)) {
             continue;
         }
 
+        // If the display is not OK, attempt to show the next frame regardless of whether it differs from the last shown frame, in order to recover from any display issues.
         esp_err_t err = show_frame(&next);
         report_result(err, &display_ok);
         shown = next;
