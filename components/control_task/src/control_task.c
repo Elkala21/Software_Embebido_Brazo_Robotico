@@ -949,8 +949,8 @@ static void load_sequences(void)
 }
 
 /**
- * @brief Main control task function
- * @param arg The task argument
+ * @brief Main control task function.
+ * @param arg The task argument. Unused in this implementation.
  */
 static void control_task(void *arg)
 {
