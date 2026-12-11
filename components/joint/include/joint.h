@@ -3,15 +3,18 @@
 
 #include <stdint.h>
 
+/** @brief Enumeration of possible joint error codes. */
 typedef enum {
     JOINT_OK,
     JOINT_ERR_INVALID_ARG,
 } joint_err_t;
 
-/*
- * Physical limits of one joint and the servo pulses measured at each limit.
- * Requires min_deg < max_deg. pulse_at_min_us may be greater than
- * pulse_at_max_us: that is how a servo mounted in reverse is described.
+/** 
+ * @brief Physical limits of one joint and the servo pulses measured at each limit.
+ * @param min_deg The minimum angle in degrees.
+ * @param max_deg The maximum angle in degrees.
+ * @param pulse_at_min_us The pulse width in microseconds at the minimum angle.
+ * @param pulse_at_max_us The pulse width in microseconds at the maximum angle.
  */
 typedef struct {
     float       min_deg;

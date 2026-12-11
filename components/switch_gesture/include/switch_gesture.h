@@ -4,12 +4,13 @@
 #include <stdbool.h>
 #include <stdint.h>
 
+/** @brief Enumeration of possible error codes for switch gesture operations. */
 typedef enum {
     SWITCH_GESTURE_OK,
     SWITCH_GESTURE_ERR_INVALID_ARG,
 } switch_gesture_err_t;
 
-/* Bit mask: SWITCH_GESTURE_BOTH is A and B pressed together */
+/** @brief Enumeration of possible switch gestures. */
 typedef enum {
     SWITCH_GESTURE_NONE = 0,
     SWITCH_GESTURE_A    = 1U << 0,
@@ -17,6 +18,7 @@ typedef enum {
     SWITCH_GESTURE_BOTH = SWITCH_GESTURE_A | SWITCH_GESTURE_B,
 } switch_gesture_buttons_t;
 
+/** @brief Enumeration of possible per switch gesture events. */
 typedef enum {
     SWITCH_GESTURE_EVENT_NONE,
     SWITCH_GESTURE_EVENT_CLICK,
@@ -24,9 +26,10 @@ typedef enum {
     SWITCH_GESTURE_EVENT_HOLD,
 } switch_gesture_event_kind_t;
 
+/** @brief Structure representing a switch gesture event. */
 typedef struct {
-    switch_gesture_event_kind_t kind;
-    switch_gesture_buttons_t    buttons;
+    switch_gesture_event_kind_t kind;       // The kind of gesture event (click, double click, hold, or none)
+    switch_gesture_buttons_t    buttons;    // The buttons involved in the gesture event (A, B, both, or none)
 } switch_gesture_event_t;
 
 /* Requires every time > 0 and click_max_ms below both hold times */
@@ -37,20 +40,21 @@ typedef struct {
     uint32_t both_hold_ms;          /* both buttons held this long is a hold */
 } switch_gesture_config_t;
 
+/** @brief Enumeration of possible states for the switch gesture detector. */
 typedef enum {
     SWITCH_GESTURE_STATE_IDLE,
     SWITCH_GESTURE_STATE_PRESSED,
     SWITCH_GESTURE_STATE_WAIT_SECOND,
 } switch_gesture_state_t;
 
-/* Caller-owned; fields are private to the component */
+/** @brief Structure representing a switch gesture detector. */
 typedef struct {
-    switch_gesture_config_t config;
-    switch_gesture_state_t  state;
-    uint8_t                 chord;          /* every button pressed since the press started */
+    switch_gesture_config_t config;         // Configuration for the gesture detector
+    switch_gesture_state_t  state;          // Current state of the gesture detector
+    uint8_t                 chord;          // Every button pressed since the press started
     uint8_t                 previous_down;
-    uint8_t                 pending_click;  /* first click of a possible double click */
-    bool                    second_press;
+    uint8_t                 pending_click;  // first click of a possible double click
+    bool                    second_press;   // indicates if the second press of a double click is pending
     bool                    hold_reported;
     uint32_t                press_start_ms;
     uint32_t                both_start_ms;

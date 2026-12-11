@@ -35,8 +35,8 @@ typedef struct {
     bool            routine_looping;    /* the running routine goes back and forth until stopped */
 } control_status_t;
 
-/*
- * Starts the periodic task that moves the joints from the sticks, switches and
+/** 
+ * @brief Starts the periodic task that moves the joints from the sticks, switches and
  * knob. The task first moves every servo to its start position, one at a
  * time. input_queue is the radio task's queue: it is only peeked, never
  * emptied. No joint moves while RADIO_TASK_EVENT_LINK_OK is clear in events.
@@ -44,19 +44,27 @@ typedef struct {
  * sequence.
  * Requires the storage task to be started first.
  * Returns ESP_ERR_INVALID_STATE if already started.
+ * 
+ * @param input_queue The queue handle for receiving input data from the radio task.
+ * @param events The event group handle for signaling link status.
  */
 esp_err_t control_task_start(QueueHandle_t input_queue, EventGroupHandle_t events);
 
-/*
- * Copies the last angle and pulse written to every servo. Safe to call from
+/**
+ * @brief Copies the last angle and pulse written to every servo. Safe to call from
  * any task. Before the start position is reached, all values are 0.
+ * 
+ * @param states_out An array to hold the joint states.
+ * @return The error code of the operation.
  * Returns ESP_ERR_INVALID_STATE if the control task was not started.
  */
 esp_err_t control_task_get_states(control_joint_state_t states_out[SERVO_COUNT]);
 
-/*
- * Copies the current mode and the selected sequence steps. Safe to call from
+/**
+ * @brief Copies the current mode and the selected sequence steps. Safe to call from
  * any task. Returns ESP_ERR_INVALID_STATE if the control task was not started.
+ * @param status_out A pointer to the control_status_t structure to populate.
+ * @return The error code of the operation.
  */
 esp_err_t control_task_get_status(control_status_t *status_out);
 

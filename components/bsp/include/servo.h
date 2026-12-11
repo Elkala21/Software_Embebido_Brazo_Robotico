@@ -12,7 +12,7 @@
 #define SERVO_PULSE_MIN_US  500
 #define SERVO_PULSE_MAX_US  2500
 
-
+/** @brief Enumeration of the servos in the robotic arm. */
 typedef enum {
     SERVO_BASE,                         ///< ID = 0
     SERVO_SHOULDER,                     ///< ID = 1
@@ -30,9 +30,11 @@ typedef enum {
  */
 esp_err_t servo_init(void);
 
-/*
- * Returns ESP_ERR_INVALID_STATE if servo_init() has not been called and
- * ESP_ERR_INVALID_ARG if servo or pulse_us is out of range (nothing is changed).
+/** 
+ * @brief Sets the pulse width for a specific servo.
+ * @param servo The ID of the servo to set.
+ * @param pulse_us The pulse width in microseconds.
+ * @return The error code of the operation.
  */
 esp_err_t servo_set_pulse_us(servo_id_t servo, uint16_t pulse_us);
 

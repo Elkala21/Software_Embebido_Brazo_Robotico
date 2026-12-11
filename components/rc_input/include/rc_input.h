@@ -49,7 +49,12 @@ typedef struct {
     float           knobs[RC_KNOB_COUNT];                           /* -1.0 to 1.0, no dead zone */
 } rc_input_t; 
 
-/* Two-position switches only report RC_SWITCH_POS_LOW or RC_SWITCH_POS_HIGH */
+/** 
+ * @brief Decodes the CRSF channels into a structured RC input state.
+ * @param channels The raw CRSF channels to decode.
+ * @param input The decoded RC input state.
+ * @return The error code of the operation.
+ */
 rc_input_err_t rc_input_decode(const crsf_channels_t *channels, rc_input_t *input);
 
 #endif /* RC_INPUT_H */

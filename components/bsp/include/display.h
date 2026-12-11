@@ -13,10 +13,12 @@
  */
 esp_err_t display_init(void);
 
-/*
- * Replaces the whole screen with the given lines; a NULL line is left blank
+/** 
+ * @brief Replaces the whole screen with the given lines; a NULL line is left blank
  * and longer lines are cut at the screen edge. Blocks for the I2C transfer
  * (about 25 ms). Not thread-safe: call it from a single task.
+ * @param lines An array of strings representing the lines to display
+ * @return The error code of the operation
  */
 esp_err_t display_write_lines(const char *const lines[DISPLAY_LINE_COUNT]);
 
