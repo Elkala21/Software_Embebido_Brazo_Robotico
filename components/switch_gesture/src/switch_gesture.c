@@ -165,7 +165,6 @@ static void update_wait_second(switch_gesture_t *detector, uint8_t down, uint32_
     go_idle(detector);
 }
 
-/** @brief Initialize the switch gesture detector */
 switch_gesture_err_t switch_gesture_init(switch_gesture_t *detector, const switch_gesture_config_t *config)
 {
     if ((detector == NULL) || (config == NULL)) {

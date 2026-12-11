@@ -3,11 +3,13 @@
 
 #include "crsf.h"
 
+/** @brief Enumerate the possible error codes for RC input operations */
 typedef enum {
     RC_INPUT_OK,
     RC_INPUT_ERR_INVALID_ARG,
 } rc_input_err_t;
 
+/** @brief Enumerate the available RC axes */
 typedef enum {
     RC_AXIS_LEFT_X,
     RC_AXIS_LEFT_Y,
@@ -16,6 +18,7 @@ typedef enum {
     RC_AXIS_COUNT,
 } rc_axis_t;
 
+/** @brief Enumerate the available RC switches */
 typedef enum {
     RC_SWITCH_SA,
     RC_SWITCH_SB,
@@ -25,11 +28,13 @@ typedef enum {
     RC_SWITCH_COUNT,
 } rc_switch_t;
 
+/** @brief Enumerate the available RC knobs */
 typedef enum {
     RC_KNOB_S1,
     RC_KNOB_COUNT,
 } rc_knob_t;
 
+/** @brief Enumerate the possible positions of an RC switch */
 typedef enum {
     RC_SWITCH_POS_LOW,
     RC_SWITCH_POS_MID,

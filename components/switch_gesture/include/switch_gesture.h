@@ -57,15 +57,34 @@ typedef struct {
     uint32_t                release_ms;
 } switch_gesture_t;
 
-/* Also resets a detector that is already in use */
+/**
+ * @brief Initialize a switch gesture detector
+ * @param detector The detector to initialize
+ * @param config The configuration for the detector
+ * @return Error code indicating success or failure
+ */
 switch_gesture_err_t switch_gesture_init(switch_gesture_t *detector, const switch_gesture_config_t *config);
 
-/*
- * Call periodically with the current button states. Writes one event, or
- * SWITCH_GESTURE_EVENT_NONE. A single click, of one button or of both, is
- * reported only after the double click pause expires; a click with other
- * buttons cancels it. Pressing both buttons together reports
- * SWITCH_GESTURE_BOTH events only. now_ms may wrap.
+/**
+ * @brief Update the switch gesture detector
+ * @param detector The detector to update
+ * @param a_pressed Whether button A is currently pressed
+ * @param b_pressed Whether button B is currently pressed
+ * @param now_ms The current time in milliseconds
+ * @param event The event to write (if any)
+ * @return Error code indicating success or failure
+ */
+switch_gesture_err_t switch_gesture_update(switch_gesture_t *detector, bool a_pressed, bool b_pressed,
+                                           uint32_t now_ms, switch_gesture_event_t *event);
+
+/**
+ * @brief Update the switch gesture detector
+ * @param detector The detector to update
+ * @param a_pressed Whether button A is currently pressed
+ * @param b_pressed Whether button B is currently pressed
+ * @param now_ms The current time in milliseconds
+ * @param event The event to write (if any)
+ * @return Error code indicating success or failure
  */
 switch_gesture_err_t switch_gesture_update(switch_gesture_t *detector, bool a_pressed, bool b_pressed,
                                            uint32_t now_ms, switch_gesture_event_t *event);

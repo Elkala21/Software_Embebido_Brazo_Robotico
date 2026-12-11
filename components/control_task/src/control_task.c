@@ -105,17 +105,17 @@ typedef enum {
  * @brief Enumerate the available control modes
  */
 typedef struct {
-    rc_switch_t     selector;
-    uint8_t         selector_positions;     /* SELECTOR_POS_BIT of every enabling position */
-    rc_axis_t       axis;
+    rc_switch_t     selector;               /* The 3-position switch that enables this control source, selects between SB or SC */
+    uint8_t         selector_positions;     /* SELECTOR_POS_BIT of every enabling position for the 3-position switch, selects the enabling position of the selected SB/SC switch. */
+    rc_axis_t       axis;                   /* The joystick and axis that provides the velocity input */
 } axis_source_t;
 
 /**
  * @brief Structure for switch pair control source
  */
 typedef struct {
-    rc_switch_t     increase;
-    rc_switch_t     decrease;
+    rc_switch_t     increase; // The switch that increases the joint position when active
+    rc_switch_t     decrease; // The switch that decreases the joint position when active
 } switch_pair_source_t;
 
 /**
@@ -168,9 +168,10 @@ typedef struct {
     size_t          target;
 } routine_t;
 
+// _Static_assert allows compile-time checks, which is useful for ensuring that the number of joints in the sequence matches the number of servos.
 _Static_assert(SEQUENCE_JOINT_COUNT == SERVO_COUNT, "a sequence step must hold one angle per servo");
 
-/* SB drives the left stick, SC the right stick; positions LOW, MID, HIGH = 1st, 2nd, 3rd */
+/** @brief Array of control configurations for each joint */
 static const joint_control_t controls[SERVO_COUNT] = {
     [SERVO_BASE] = {
         .source      = CONTROL_SOURCE_AXIS,
@@ -229,30 +230,35 @@ static const joint_config_t characterization_joint = JOINT_LIMITS(0, SERVO_SCALE
 
 static const char *TAG = "control";
 
-static bool started = false;
-static control_task_ctx_t ctx;
-static float positions_deg[SERVO_COUNT];
-/* A velocity joint moves only after its input was seen at rest while selected */
-static bool armed[SERVO_COUNT];
 
+static bool started = false;                // Flag indicating whether the control task has been started
+static control_task_ctx_t ctx;              // The context for the control task, including input queue and event group
+static float positions_deg[SERVO_COUNT];    // Current positions of each joint in degrees
+static bool armed[SERVO_COUNT];             // Flags indicating whether each servo is armed
+
+/** @brief Configuration for switch gestures */
 static const switch_gesture_config_t gesture_config = {
-    .click_max_ms  = GESTURE_CLICK_MAX_MS,
-    .double_gap_ms = GESTURE_DOUBLE_GAP_MS,
-    .hold_ms       = GESTURE_HOLD_MS,
-    .both_hold_ms  = GESTURE_BOTH_HOLD_MS,
+    .click_max_ms  = GESTURE_CLICK_MAX_MS,                         
+    .double_gap_ms = GESTURE_DOUBLE_GAP_MS,                         
+    .hold_ms       = GESTURE_HOLD_MS,                            
+    .both_hold_ms  = GESTURE_BOTH_HOLD_MS,                          
 };
 
-static sequence_t local_sequence;
-/* RAM copy of the stored sequence: every change is handed to the storage task */
-static sequence_t nvs_sequence;
-static step_selector_t local_selector = { .name = "local" };
-static step_selector_t nvs_selector   = { .name = "NVS" };
-static switch_gesture_t gestures;
+static sequence_t local_sequence;       // Local sequence stored in RAM
+static sequence_t nvs_sequence;         // Sequence stored in NVS (non-volatile storage)
+
+static step_selector_t local_selector = { .name = "local" };    // Selector for the local sequence, used to select steps within the local sequence
+static step_selector_t nvs_selector   = { .name = "NVS" };      // Selector for the NVS sequence, used to select steps within the NVS sequence
+static switch_gesture_t gestures;                               // Switch gesture detector for programming gestures (save, delete, recall)
+
 /* Gestures start only after SA and SD were seen released, so a button held while entering is ignored */
 static bool gestures_ready = false;
-static routine_t routine;
-static bool programming = false;
-/* Advanced by one period per cycle, which is exact because the loop runs on xTaskDelayUntil */
+
+
+static routine_t routine;                       // Routine for the control task
+static bool programming = false;                // Flag indicating whether the system is in programming mode
+
+/* Advanced by one period per cycle, which is relatively exact because the loop runs on xTaskDelayUntil */
 static uint32_t uptime_ms = 0;
 
 /* Copy of what was written to the servos and of the mode, shared with other tasks under states_mutex */
@@ -304,7 +310,7 @@ static void write_position(servo_id_t servo)
         return;
     }
 
-    /* Wait forever: every holder only copies a few bytes and never blocks while holding it */
+    /* Wait until the mutex is available, then update the shared state for the servo */
     (void)xSemaphoreTake(states_mutex, portMAX_DELAY);
     states[servo].angle_deg = positions_deg[servo];
     states[servo].pulse_us  = pulse_us;
@@ -577,8 +583,8 @@ static void save_nvs_step(void)
 /** @brief Delete a step from the NVS sequence */
 static void delete_nvs_step(void)
 {
-    (void)sequence_clear_step(&nvs_sequence, nvs_selector.index);
-    request_nvs_save();
+    (void)sequence_clear_step(&nvs_sequence, nvs_selector.index);   // Clear the step in the NVS sequence at the specified index
+    request_nvs_save();                                             // Request to save the updated NVS sequence to non-volatile storage
     ESP_LOGI(TAG, "NVS[%u] deleted", (unsigned int)nvs_selector.index);
 }
 
@@ -669,18 +675,21 @@ static bool move_towards(const float target_deg[SERVO_COUNT])
     float clamped_deg[SERVO_COUNT];
     float time_s = 0.0f;
 
+    // Calculate the clamped target positions and the time required to reach them for each servo
     for (servo_id_t servo_i = 0; servo_i < SERVO_COUNT; servo_i++) {
         clamped_deg[servo_i] = positions_deg[servo_i];
         (void)joint_clamp_deg(active_joint(servo_i), target_deg[servo_i], &clamped_deg[servo_i]);
         time_s = fmaxf(time_s, fabsf(clamped_deg[servo_i] - positions_deg[servo_i]) / active_speed_deg_s(servo_i));
     }
 
+    // Calculate the fraction of the distance to move based on the control period
     float fraction = 1.0f;
 
     if (time_s > CONTROL_PERIOD_S) {
         fraction = CONTROL_PERIOD_S / time_s;
     }
 
+    // Move each joint towards its clamped target position by the calculated fraction of the distance
     for (servo_id_t servo_i = 0; servo_i < SERVO_COUNT; servo_i++) {
         move_joint_by(servo_i, (clamped_deg[servo_i] - positions_deg[servo_i]) * fraction);
     }
@@ -949,7 +958,10 @@ static void load_sequences(void)
 }
 
 /**
- * @brief Main control task function.
+ * @brief   Main control task function.
+ * @details This function runs in a loop, reading RC input, 
+ *          updating joint positions, handling programming gestures, 
+ *          and managing routines.
  * @param arg The task argument. Unused in this implementation.
  */
 static void control_task(void *arg)
@@ -965,10 +977,10 @@ static void control_task(void *arg)
 
     while (1) {
         (void)xTaskDelayUntil(&last_wake, pdMS_TO_TICKS(CONTROL_PERIOD_MS));
-        uptime_ms += CONTROL_PERIOD_MS;
-
+        uptime_ms += CONTROL_PERIOD_MS; // Advance uptime by the control, helps us track time for gestures and other time-based events
+        
         rc_input_t input;
-
+        // Read the latest RC input; if the radio link is lost, disarm all servos, stop any running routine, exit programming mode, and publish the no-link status
         if (read_input(&input) == false) {
             disarm_all();
             stop_routine("radio link lost");
@@ -977,7 +989,7 @@ static void control_task(void *arg)
             continue;
         }
 
-        /* A single run ignores every input until its end; a loop listens only for its stop */
+        // If a routine is running, disarm all servos, update the routine based on the input, and publish the routine mode status
         if (routine.running == true) {
             disarm_all();
             update_running_routine(&input);
@@ -985,12 +997,14 @@ static void control_task(void *arg)
             continue;
         }
 
+        // If the system is in manual mode, update the manual control based on the input and publish the manual mode status
         if (is_manual_mode(&input) == true) {
             update_manual(&input);
             publish_status(CONTROL_MODE_MANUAL);
             continue;
         }
 
+        // If the system is not in manual mode, update the programming mode based on the input and publish the programming mode status
         update_programming(&input);
         publish_status(CONTROL_MODE_PROGRAMMING);
     }
